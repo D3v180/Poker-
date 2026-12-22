@@ -84,7 +84,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     assert(done > 0); await h.click('[data-do=menu]'); await h.click('dialog [data-do=settle]'); await shot(h, '5-abrechnung');
     assert.equal(await h.evaluate(() => document.querySelectorAll('.nm b').length), 0); console.log(done, 'Pots ausgezahlt');
   } else {
-    const p = await page(ph, 'solo'); await p.click('text=Allein gegen Bots'); let n = 0;
+    const p = await page(ph, 'solo'); await p.click('text=Allein gegen Bots'); await p.click('[data-do="solo:cards"]'); let n = 0;
     for (let k = 0; k < 160; k++) { const rb = await p.$('[data-do=rebuy]'); if (rb) await rb.click().catch(() => { }); const g = await G(p); if (g.hand >= 3) break; const c = await p.$('.myturn [data-do="act:check"],.myturn [data-do="act:call"]'); if (c) { if (!n++) await shot(p, '1-zug'); await c.click({ timeout: 1000 }).catch(() => { }); } await wait(150); }
     console.log(JSON.stringify(await G(p))); assert((await G(p)).hand >= 3); await p.click('[data-do=home], [data-do=solomenu]'); await shot(p, '2-menue');
   }

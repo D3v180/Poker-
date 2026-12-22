@@ -1,9 +1,13 @@
 # Pokerrunde
 
-Texas Hold'em für eine private Runde. Reines HTML, CSS und JavaScript, kein Build-Schritt.
+Poker, Blackjack und ein Lügenspiel für eine private Runde. Reines HTML, CSS und JavaScript, kein Build-Schritt.
 
 - **Card Table:** Das iPad ist der Host und zeigt Board, Pot und Bets. Jeder hat seine Karten auf dem Handy. Bots (Easy, Medium, Hard) füllen freie Plätze.
 - **Chip Bank:** Ihr spielt mit echten Karten, die App verwaltet Stacks, Blinds, Side Pots, Rebuys, Cash-outs und Abrechnung.
+- **Blackjack:** Das iPad ist der Dealer, alle spielen am Handy dagegen (Hit, Stand, Double, Split).
+- **Liar's Table:** Lügen, anzweifeln, abdrücken. Mit Karten oder Würfeln, als Duell oder klassisch. Gezielt wird durch Wischen oder durch Bewegen des Handys.
+
+Die erste Version ohne die neuen Spiele liegt unter `v1/` und als Git-Tag `v1` bereit. Sie speichert getrennt.
 
 ## Ohne Claude-Konto spielen
 
@@ -21,6 +25,9 @@ Internet ist also nötig. Eigene Server stellt man vor den Skripten in `index.ht
 | Datei | Aufgabe |
 | --- | --- |
 | `js/engine.js` | Regeln, Pots, Handbewertung, Abrechnung |
+| `js/blackjack.js`, `js/liar.js` | Regeln und Bots der beiden Spiele |
+| `js/games.js` | Oberfläche der beiden Spiele |
+| `js/aim.js` | Zielrichtung aus den Bewegungssensoren, Ton, Vibration |
 | `js/bots.js` | Bots, sehen nur eigene und offene Karten |
 | `js/host.js` | Spielleitung auf dem iPad |
 | `js/net.js` | Verbindung (claude.ai, WebRTC, Vermittlungsserver) |
@@ -33,5 +40,5 @@ Farben stehen oben in `style.css`, das Skaper-Studios-Zeichen als `#logo` in `in
 
 ## Tests
 
-`node test/engine.test.js`, `node test/bots.sim.js 4000`, `node test/e2e.js peer|relay|room|chips|solo` (braucht `playwright`, `peer`, `aedes` und `ws`).
+`node test/engine.test.js`, `node test/games.test.js`, `node test/bots.sim.js 4000`, `node test/games.e2e.js bj|deck|dice`, `node test/e2e.js peer|relay|room|chips|solo` (braucht `playwright`, `peer`, `aedes` und `ws`).
 - `node test/fit.js` prüft 14 Bildschirmgrößen auf Überlappungen und abgeschnittene Knöpfe (braucht `playwright`)

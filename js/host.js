@@ -27,6 +27,9 @@
       this.net = await transport(this.G.code, H);
       if (this.closed && this.net) this.net.close(); else this.changed();
     }
+    get R() { return E; }
+    pub() { const o = E.pub(this.G, this.on); if (this.paused) o.pa = 1; return o; }
+    priv() { const o = {}; if (this.G.mode === 'cards') for (const s of this.G.seats) if (s.client && s.hole) o[s.client] = s.hole; return o; }
     close() { this.closed = true; clearTimeout(this.T); if (this.net) this.net.close(); }
 
     msg(cid, name, m) {
@@ -80,11 +83,7 @@
       if (this.closed) return;
       const G = this.G, done = G.ph === 'done', key = G.id + G.hand;
       if (done && this.saved !== key) { this.saved = key; Store.saveHand(G); Store.saveGame(G, true); } else Store.saveGame(G, !G.started || G.ended);
-      if (this.net) {
-        const priv = {};
-        if (G.mode === 'cards') for (const s of G.seats) if (s.client && s.hole) priv[s.client] = s.hole;
-        const o = E.pub(G, this.on); if (this.paused) o.pa = 1; this.net.publish(o, priv);
-      }
+      if (this.net) this.net.publish(this.pub(), this.priv());
       this.schedule(); this.render();
     }
     /* Ein einziger Zeitgeber. Die Fälligkeit hängt am Zugzähler, damit Nebensachen sie nicht verschieben. */
@@ -106,5 +105,39 @@
       this.T = setTimeout(() => { fn(); this.changed(); }, Math.max(0, this.due.at - Date.now()));
     }
   }
-  window.Host = Host;
+  /* Blackjack und Liar's Table: die Regeln stecken im jeweiligen Modul, der Host führt nur aus. */
+  const RULES = { bj: window.Blackjack, liar: window.Liar };
+  class GameHost extends Host {
+    get R() { return RULES[this.G.mode]; }
+    pub() { const o = this.R.pub(this.G, this.on); if (this.paused) o.pa = 1; return o; }
+    priv() { return this.R.priv(this.G); }
+    canGo() { return this.R.canGo(this.G); }
+    someone(ok) { return this.G.seats.some(s => s.kind === 'human' && !s.out && this.on[s.client] && ok(s)); }
+    next() { if (!this.R.start(this.G)) return false; this.changed(); return true; }
+    force() { this.R.force(this.G); this.changed(); }
+    msg(cid, name, m) {
+      const G = this.G, i = G.seats.findIndex(s => s.client === cid), s = G.seats[i];
+      if (m.a === 'join') return super.msg(cid, name, m);
+      if (!s) return;
+      if (m.a === 'out') s.out = !!m.v;
+      else if (m.a === 'leave') this.R.removeSeat(G, s.id);
+      else if (m.a === 'rebuy') { if (G.mode === 'bj' && G.cfg.rebuy && !s.inHand && s.stack < G.cfg.min) E.rebuy(G, s.id, G.cfg.stack); }
+      else if (!this.paused) this.R.msg(G, i, m);
+    }
+    changed() {
+      if (this.closed) return;
+      const G = this.G, end = G.ph === 'done' || G.ph === 'bang', key = G.id + G.hand + G.ph;
+      if (end && this.saved !== key) { this.saved = key; Store.saveHand(G); Store.saveGame(G, true); } else Store.saveGame(G, !G.started || G.ended);
+      if (this.net) this.net.publish(this.pub(), this.priv());
+      this.schedule(); this.render();
+    }
+    schedule() {
+      clearTimeout(this.T); const G = this.G, t = this.paused || G.ended || !G.started ? null : this.R.tick(G, this);
+      if (!t) { this.due = null; return; }
+      const tk = G.tk + (t.key || ''), ms = t.ms / SPEED;
+      if (!this.due || this.due.tk !== tk) this.due = { tk, at: Date.now() + ms, ms };
+      this.T = setTimeout(() => { this.due = null; t.fn(); this.changed(); }, Math.max(0, this.due.at - Date.now()));
+    }
+  }
+  window.Host = Host; window.GameHost = GameHost;
 })();

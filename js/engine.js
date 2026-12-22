@@ -127,6 +127,8 @@
     s.stack += amount; s.buyin += amount;
     return amount;
   }
+  /* Vorgemerkte Änderungen nach der Hand ausführen. */
+  function flush(G) { for (const s of G.seats) { const { ci, co } = s; s.ci = s.co = 0; if (ci) addChips(G, s.id, ci); if (co) cashout(G, s.id, co); } }
   /* Der Host nimmt Chips vom Tisch (Cash-out). In der Abrechnung bleiben sie dem Spieler gutgeschrieben.
      Läuft seine Hand noch, wird es vorgemerkt und direkt danach ausgeführt. */
   function cashout(G, id, amount) {
@@ -337,10 +339,15 @@
     G.rec.shown = G.seats.filter(s => s.shown).map(s => s.id);
     G.rec.end = G.seats.filter(s => s.inHand).map(s => [s.id, s.stack]);
     G.ph = 'done'; G.pending = null; G.turn = -1; G.tk++; G.runout = false;
-    for (const s of G.seats) { const { ci, co } = s; s.ci = s.co = 0; if (ci) addChips(G, s.id, ci); if (co) cashout(G, s.id, co); }
+    flush(G);
   }
 
   /* Was alle sehen dürfen. Klein gehalten: die Live-Verbindung erlaubt höchstens 4 KB. */
+  /* Angaben zu einem Platz, die alle Spiele gemeinsam haben. */
+  const pubSeat = (G, s, online) => ({
+    i: s.id, n: s.name, k: s.kind[0], s: s.stack, c: s.client || undefined, a: s.client ? (G.clients[s.client] || {}).i : undefined,
+    x: s.client && !(online && online[s.client]) ? 1 : undefined, y: s.buyin, y2: s.cash || undefined, o: s.out ? 1 : undefined, p: s.inHand ? 1 : undefined
+  });
   function pub(G, online) {
     const L = G.turn >= 0 ? legal(G, G.turn) : null;
     const o = {
@@ -395,5 +402,5 @@
     return { rows, pays, even: !plus.length && !minus.length };
   }
 
-  return { MAX_SEATS, STREET_NAME, cryptoInt, shuffled, evaluate, describe, newGame, addSeat, removeSeat, rebuy, addChips, cashout, eligible, live, startHand, legal, act, advance, award, calcPots, potTotal, pub, seatView, settle, alive, show };
+  return { MAX_SEATS, STREET_NAME, cryptoInt, shuffled, evaluate, describe, newGame, addSeat, removeSeat, rebuy, addChips, cashout, flush, dropSeat, pubSeat, eligible, live, startHand, legal, act, advance, award, calcPots, potTotal, pub, seatView, settle, alive, show };
 });
