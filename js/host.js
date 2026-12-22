@@ -120,12 +120,19 @@
       if (m.a === 'join') return super.msg(cid, name, m);
       if (!s) return;
       if (m.a === 'out') s.out = !!m.v;
+      else if (m.a === 'skin') this.skin(s, m.v);
       else if (m.a === 'leave') this.R.removeSeat(G, s.id);
       else if (m.a === 'rebuy') { if (G.mode === 'bj' && G.cfg.rebuy && !s.inHand && s.stack < G.cfg.min) E.rebuy(G, s.id, G.cfg.stack); }
       else if (!this.paused) this.R.msg(G, i, m);
     }
+    /* Jede Figur gibt es einmal. Hat sie ein Bot, wird getauscht, einem Menschen wird sie nicht weggenommen. */
+    skin(s, v) {
+      v = v | 0; if (v < 0 || v > 8 || s.skin === v) return; const o = this.G.seats.find(x => x !== s && x.skin === v);
+      if (o && o.kind === 'human' && o.client) return; if (o) o.skin = s.skin; s.skin = v;
+    }
     changed() {
       if (this.closed) return;
+      if (this.G.mode === 'liar') for (const s of this.G.seats) if (s.skin === undefined) { const free = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(k => !this.G.seats.some(x => x.skin === k)); s.skin = free[E.cryptoInt(free.length)] || 0; }
       const G = this.G, end = G.ph === 'done' || G.ph === 'bang', key = G.id + G.hand + G.ph;
       if (end && this.saved !== key) { this.saved = key; Store.saveHand(G); Store.saveGame(G, true); } else Store.saveGame(G, !G.started || G.ended);
       if (this.net) this.net.publish(this.pub(), this.priv());

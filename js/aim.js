@@ -15,15 +15,18 @@
   /* Ziel in Blickrichtung oder null, wenn dort niemand sitzt. */
   function pick(list, dir) { let b = null, m = 24; for (const t of list) { const d = Math.abs(wrap(t.a - dir)); if (d < m) { m = d; b = t; } } return b; }
 
-  const Aim = { h: null, zero: null, cb: null, heading, bearing, pick, wrap, get ready() { return Aim.h !== null && Aim.zero !== null; }, get dir() { return wrap(Aim.h - Aim.zero); },
+  /* Das nächstliegende Ziel, egal wie weit weg. */
+  const near = (l, dir) => l.reduce((b, t) => Math.abs(wrap(t.a - dir)) < Math.abs(wrap(b.a - dir)) ? t : b, l[0]);
+
+  const Aim = { h: null, zero: null, b: 0, b0: 0, near, get tilt() { return Math.max(-30, Math.min(30, (Aim.b - Aim.b0) * .7)); }, cb: null, heading, bearing, pick, wrap, get ready() { return Aim.h !== null && Aim.zero !== null; }, get dir() { return wrap(Aim.h - Aim.zero); },
     async enable() { // muss direkt aus einem Tippen kommen, sonst fragt iOS nicht
       const X = window.DeviceOrientationEvent; if (!X) return false;
       if (X.requestPermission) try { if (await X.requestPermission() !== 'granted') return false; } catch { return false; }
-      if (!Aim.on) { Aim.on = true; addEventListener('deviceorientation', e => { if (e.alpha == null) return; const n = heading(e.alpha, e.beta, e.gamma); Aim.h = Aim.h === null ? n : wrap(Aim.h + wrap(n - Aim.h) * .4); if (Aim.cb) Aim.cb(); }); }
+      if (!Aim.on) { Aim.on = true; addEventListener('deviceorientation', e => { if (e.alpha == null) return; const n = heading(e.alpha, e.beta, e.gamma); Aim.b += (e.beta - Aim.b) * .3; Aim.h = Aim.h === null ? n : wrap(Aim.h + wrap(n - Aim.h) * .4); if (Aim.cb) Aim.cb(); }); }
       for (let k = 0; k < 15 && Aim.h === null; k++) await new Promise(r => setTimeout(r, 100));
       return Aim.h !== null;
     },
-    center() { Aim.zero = Aim.h; }
+    center() { Aim.zero = Aim.h; Aim.b0 = Aim.b; }
   };
 
   let ac; const muted = () => Store.get('mute', false);

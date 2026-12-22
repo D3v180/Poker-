@@ -19,7 +19,7 @@ const isHost = () => view === 'host';
 const NAME = { cards: 'Card Table', chips: 'Chip Bank', bj: 'Blackjack', liar: "Liar's Table" };
 /* Bausteine für js/games.js */
 const GU = GameUI({ $, put, esc, fmt, card, get back() { return back; }, logo, E, toast, render: () => render(), open: (t, b) => open(t, b), close: () => sheet.close(), btn: (...a) => btn(...a),
-  act: m => { C.send(Object.assign({ a: 'act', tk: C.S.tk }, m)); render(); }, me: () => C.S.s.find(x => x.c === C.net.cid), get H() { return H; }, get C() { return C; }, get ui() { return ui; }, get solo() { return solo; } });
+  act: m => { C.send(Object.assign({ a: 'act', tk: C.S.tk }, m)); render(); }, me: () => C && C.S && C.net && C.S.s.find(x => x.c === C.net.cid), seat: id => S.seat(id), get H() { return H; }, get C() { return C; }, get ui() { return ui; }, get solo() { return solo; } });
 const game = m => GU.games[m];
 
 const toastEl = $('#toast');
@@ -98,7 +98,7 @@ function lobby() {
   }
   put($('#pair'), pairBox());
   put($('#cnt'), n ? `${n} am Tisch` : 'Noch niemand am Tisch');
-  put($('#people'), (G.mode === 'liar' && n > 1 ? '<p class="soft">Ordnet die Namen im Uhrzeigersinn so, wie ihr um das iPad sitzt. Dann stimmt das Zielen.</p>' : '') + G.seats.map((s, i) => `<div class="person"><div class="grow"><strong>${esc(s.name)}</strong><small>${kind(s)}</small></div>${s.kind === 'bot' ? levelSel(s) : ''}${G.mode === 'liar' && i ? `<button class="x" data-do="up:${s.id}" aria-label="${esc(s.name)} einen Platz nach vorn">↑</button>` : ''}<button class="x" data-do="kick:${s.id}" aria-label="${esc(s.name)} entfernen">×</button></div>`).join('') || `<p class="soft">${ch ? 'Trage alle Namen ein. Wer mag, tritt zusätzlich mit dem Handy bei und setzt dort selbst.' : 'Scannt den Code mit euren Handys und füllt freie Plätze mit Bots.'}</p>`);
+  put($('#people'), (G.mode === 'liar' && n > 1 ? '<p class="soft">Ordnet die Namen im Uhrzeigersinn so, wie ihr um das iPad sitzt. Dann stimmt das Zielen.</p>' : '') + G.seats.map((s, i) => `<div class="person">${G.mode === 'liar' ? GU.face(s) : ''}<div class="grow"><strong>${esc(s.name)}</strong><small>${kind(s)}</small></div>${s.kind === 'bot' ? levelSel(s) : ''}${G.mode === 'liar' && i ? `<button class="x" data-do="up:${s.id}" aria-label="${esc(s.name)} einen Platz nach vorn">↑</button>` : ''}<button class="x" data-do="kick:${s.id}" aria-label="${esc(s.name)} entfernen">×</button></div>`).join('') || `<p class="soft">${ch ? 'Trage alle Namen ein. Wer mag, tritt zusätzlich mit dem Handy bei und setzt dort selbst.' : 'Scannt den Code mit euren Handys und füllt freie Plätze mit Bots.'}</p>`);
   const min = G.mode === 'bj' ? 1 : 2, b = $('#start'); b.disabled = n < min; b.textContent = n < min ? (min < 2 ? 'Mindestens ein Spieler nötig' : 'Mindestens zwei Spieler nötig') : 'Spiel starten';
 }
 const lastText = s => !s.p && s.o ? 'Sitting out' : s.w ? '+' + fmt(s.w) : s.l ? ACT[s.l[0]] || '' : !s.p && s.s === 0 ? 'Busted' : '';
@@ -164,16 +164,17 @@ function gtable() {
 /* Handy-Ansicht der beiden Spiele */
 function gphone(S, seat, i) {
   const g = game(S.m), st = C.st, n = S.s.length, sent = C.q.some(m => m.a === 'act' && m.tk === S.tk || m.a === 'bet' && m.h === S.h && S.ph === 'bet');
-  if (!app.querySelector('.phone')) { app._h = null; put(app, `<div class="phone g"><div id="ptop"></div><div class="others" id="oth"></div><div class="hand"><div class="gin" id="gi"></div></div><div class="foot" id="pf"></div></div>`); }
+  if (!app.querySelector('.phone')) { app._h = null; put(app, `<div class="phone g"><div id="ptop"></div><div class="others" id="oth"></div><div class="hand">${S.m === 'liar' ? '<div id="v3"></div>' : ''}<div class="gin" id="gi"></div></div><div class="foot" id="pf"></div></div>`); }
   const v = g.phone(S, seat, i, sent); app.firstChild.className = `phone g g-${S.m} ${v.mine ? 'myturn' : ''} ${v.cls || ''}`;
   put($('#ptop'), `${st !== 'on' ? '<div class="banner">Verbindung unterbrochen, wird neu aufgebaut</div>' : ''}<div class="bar"><div class="kv">Tisch<b>${esc(C.code)}</b></div>${v.top}<span class="grow"></span><button class="btn small" data-do="${solo ? 'solomenu' : 'pmenu'}">Menü</button></div>`);
   put($('#oth'), Array.from({ length: n - 1 }, (_, k) => (i + 1 + k) % n).map(j => { const s = S.s[j], m = g.mini(s, j, S); return `<div class="mini ${m.turn ? 'turn' : ''} ${m.dim ? 'fold' : ''} ${m.cls || ''}"><span class="nm">${esc(s.n)}</span><span class="st">${m.st}</span><span class="la">${m.la}</span></div>`; }).join(''));
   put($('#gi'), v.body); put($('#pf'), (v.timer && S.tm ? `<div class="time"><i data-k="${S.tk}" style="animation-duration:${S.tm | 0}s"></i></div>` : '') + v.foot);
+  if (g.drawn) g.drawn(S, seat);
   if (v.mine && C.buzz !== S.tk && S.ph !== 'bet') { C.buzz = S.tk; Sound.buzz(120); }
 }
 /* Plätze gleichmäßig auf dem Rand des Tischs verteilen, in jedem Format. */
 function place() {
-  const f = $('#felt'), seats = $('#seats'); if (!f || !seats) return;
+  const f = $('#felt'), seats = $('#seats'); if (!f || !seats || f.classList.contains('d3')) return;
   const W = f.clientWidth, Hh = f.clientHeight, n = seats.children.length; if (!W || !n) return;
   /* Zu wenig Platz für einen runden Tisch (Handy als Host): Board oben oder links, Plätze als Kacheln. */
   const flat = W < 560 || Hh < 330; f.classList.toggle('flat', flat); f.classList.toggle('wide', flat && W >= 560);
@@ -259,7 +260,7 @@ function phone() {
     if (st === 'nohost') return wait('Tisch ' + esc(C.code) + ' nicht gefunden', 'Stimmt der Code und ist der Tisch auf dem iPad geöffnet? Die Suche läuft weiter.');
     return wait('Tisch ' + esc(C.code), 'Verbinde mit dem Host.');
   }
-  if (S.end) return wait('Spiel beendet', seat ? `Du gehst mit ${fmt(seat.s)} Chips vom Tisch.` : 'Der Host hat den Tisch geschlossen.');
+  if (S.end) return wait('Spiel beendet', seat ? S.m === 'liar' ? 'Danke fürs Mitspielen.' : `Du gehst mit ${fmt(seat.s)} Chips vom Tisch.` : 'Der Host hat den Tisch geschlossen.');
   if (!seat) {
     const joining = C.q.some(m => m.a === 'join');
     const free = S.s.filter(x => x.k === 'h' && !x.c);
@@ -267,6 +268,7 @@ function phone() {
     return wait('Tisch ' + esc(C.code), free.length ? 'Bist du schon eingetragen? Dann übernimm deinen Platz.' : S.s.length >= E.MAX_SEATS ? 'Alle neun Plätze sind besetzt.' : 'Du sitzt noch nicht am Tisch.',
       free.map(x => `<button class="btn" data-do="claim:${esc(x.i)}">Ich bin ${esc(x.n)}</button>`).join('') + (S.s.length < E.MAX_SEATS ? `<button class="btn go" data-do="sit">Als ${esc(C.name)} hinsetzen</button>` : ''));
   }
+  if (!S.on && S.m === 'liar' && GU.games.liar.lobby(S, seat)) return;
   if (!S.on) return wait('Du sitzt am Tisch', `${S.s.length} Spieler sind da. Der Host startet das Spiel.`, S.m === 'liar' && S.sh === 'duel' ? btn('aimset', GU.motion() ? 'Zielen neu ausrichten' : 'Zielen durch Bewegen einrichten') : '');
   if (game(S.m)) return gphone(S, seat, S.s.indexOf(seat));
 
@@ -302,7 +304,7 @@ function open(title, body) { sheet.innerHTML = `<div class="sheet"><div class="h
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
 const btn = (d, t, c = '') => `<button class="btn ${c}" data-do="${d}">${t}</button>`, sure = (d, t) => `<button class="btn ghost" data-sure="1" data-do="${d}">${t}</button>`;
 const S = {
-  menu() { open('Menü', `<div class="grid">${btn('players', 'Spieler und Bots')}${btn('invite', 'QR-Code zeigen')}${btn('hist', game(H.G.mode) ? 'Verlauf' : 'Hände ansehen')}${btn('settle', H.G.mode === 'liar' ? 'Siege' : 'Abrechnung')}${btn('rules', 'Regeln ändern')}${game(H.G.mode) ? btn('mute', Store.get('mute') ? 'Ton einschalten' : 'Ton ausschalten') : ''}${btn('home', 'Zum Start')}</div>`); },
+  menu() { open('Menü', `<div class="grid">${btn('players', 'Spieler und Bots')}${btn('invite', 'QR-Code zeigen')}${btn('hist', game(H.G.mode) ? 'Verlauf' : 'Hände ansehen')}${btn('settle', H.G.mode === 'liar' ? 'Siege' : 'Abrechnung')}${btn('rules', 'Regeln ändern')}${game(H.G.mode) ? btn('mute', Store.get('mute') ? 'Ton einschalten' : 'Ton ausschalten') : ''}${H.G.mode === 'liar' ? GU.menu3() : ''}${btn('home', 'Zum Start')}</div>`); },
   invite() { open('Mitspielen', `<div class="pair">${pairBox()}</div>`); },
   rules() { open('Regeln', `${settings(H.G.cfg)}<p class="soft">Gilt ab der nächsten ${H.G.mode === 'cards' || H.G.mode === 'chips' ? 'Hand' : 'Runde'}.</p>${btn('close', 'Fertig', 'go')}`); },
   players() {
@@ -330,8 +332,8 @@ const S = {
     ${r.even || G.mode === 'bj' ? '' : '<p class="soft">Bots oder Korrekturen haben Chips gewonnen oder verloren, deshalb geht die Rechnung unter euch nicht ganz auf.</p>'}
     ${G.ended ? btn('home', 'Zum Start', 'go') : sure('finish', 'Abend beenden')}`);
   },
-  pmenu() { const s = C.S.s.find(x => x.c === C.net.cid); open('Menü', `<div class="list">${s ? btn('out:' + (s.o ? 0 : 1), s.o ? 'Sit in' : 'Sit out') + sure('leave', 'Tisch verlassen') : ''}${btn('home', 'Zum Start')}</div>${s && s.y ? `<p>Buy-in bisher ${fmt(s.y)}${s.y2 ? `, Cash-out ${fmt(s.y2)}` : ''}</p>` : ''}${C.S.m === 'liar' && C.S.sh === 'duel' ? btn('aimset', 'Zielen einstellen') : ''}<p class="soft">${C.S.m === 'cards' ? 'Tippe auf deine Karten, um sie zu verdecken.' : ''}${C.via && C.via.length ? ` Verbindung: ${C.via.includes(0) ? 'direkt' : 'über Vermittlungsserver'}.` : ''}</p>`); },
-  solomenu() { const b = H.G.seats.filter(s => s.kind === 'bot'); open('Üben', `${H.G.mode === 'liar' && H.G.cfg.shoot === 'duel' ? btn('aimset', 'Zielen einstellen') : ''}<div class="people">${b.map(s => `<div class="person"><div class="grow"><strong>${esc(s.name)}</strong></div>${levelSel(s)}</div>`).join('')}</div>${btn('hist', game(H.G.mode) ? 'Verlauf' : 'Hände ansehen')}${btn('home', 'Beenden')}`); },
+  pmenu() { const s = C.S.s.find(x => x.c === C.net.cid); open('Menü', `<div class="list">${s ? btn('out:' + (s.o ? 0 : 1), s.o ? 'Sit in' : 'Sit out') + sure('leave', 'Tisch verlassen') : ''}${btn('home', 'Zum Start')}</div>${s && s.y ? `<p>Buy-in bisher ${fmt(s.y)}${s.y2 ? `, Cash-out ${fmt(s.y2)}` : ''}</p>` : ''}${C.S.m === 'liar' ? btn('aimset', 'Umschauen und zielen') + GU.menu3(s) : ''}<p class="soft">${C.S.m === 'cards' ? 'Tippe auf deine Karten, um sie zu verdecken.' : ''}${C.via && C.via.length ? ` Verbindung: ${C.via.includes(0) ? 'direkt' : 'über Vermittlungsserver'}.` : ''}</p>`); },
+  solomenu() { const b = H.G.seats.filter(s => s.kind === 'bot'); open('Üben', `${H.G.mode === 'liar' ? btn('aimset', 'Umschauen und zielen') + GU.menu3(1) : ''}<div class="people">${b.map(s => `<div class="person"><div class="grow"><strong>${esc(s.name)}</strong></div>${levelSel(s)}</div>`).join('')}</div>${btn('hist', game(H.G.mode) ? 'Verlauf' : 'Hände ansehen')}${btn('home', 'Beenden')}`); },
   practice() { open('Üben gegen Bots', `<div class="grid">${btn('solo:cards', "Texas Hold'em")}${btn('solo:bj', 'Blackjack')}${btn('solo:deck', "Liar's Table: Karten")}${btn('solo:dice', "Liar's Table: Würfel")}</div>`); }
 };
 
@@ -382,7 +384,8 @@ const DO = Object.assign(GU.DO, {
     solo = Net.loop(); const G = create(m, m === 'liar' ? { play: k } : { rebuy: true, stack: 1000, sb: 5, bb: 10 }, 'ÜBEN'); G.solo = true;
     H = new (game(m) ? GameHost : Host)(G, () => { }); H.open(solo.host); (m === 'cards' ? [0, 1, 1, 2] : m === 'bj' ? [1, 2] : [0, 1, 2]).forEach(l => H.addBot(l));
     client('ÜBEN', Store.get('name', '') || 'Du', solo.client); app.innerHTML = ''; go('phone');
-    setTimeout(() => { if (H && H.G === G) H.next(); }, 400);
+    const next = () => { if (H && H.G === G && !G.started) H.next(); }; // in 3D wählt man erst seine Figur
+    if (m === 'liar' && Table3D.wanted()) Table3D.load().then(ok => ok || next()); else setTimeout(next, 400);
   },
   table(code) { $('#jcode').value = code; FORM.join(); },
   history() { histId = null; view = 'history'; history(); }, sess(id) { histId = id; history(); },

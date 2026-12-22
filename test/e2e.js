@@ -55,7 +55,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
         if (shots < 2) { shots++; await shot(p, '4-am-zug-' + shots); await shot(h, '5-tisch-' + shots); }
         const mine = await p.$$eval('.mine .card', c => c.map(x => x.getAttribute('aria-label'))); assert.equal(mine.length, 2); seen.add(p.who);
         const r = await p.$('[data-do="act:raise"]'), t = k % 3 === 0 && r ? r : await p.$('[data-do="act:check"],[data-do="act:call"]');
-        if (t === r && r) await p.click('.sizes .btn:nth-child(3)').catch(() => { });
+        if (t === r && r) await p.click('.sizes .btn:nth-child(3)', { timeout: 800 }).catch(() => { });
         await t.click({ timeout: 1500 }).catch(() => { });
       }
       if (g.ph === 'done' && !h.sd && await h.$('.hole.show')) { h.sd = 1; await shot(h, '6-showdown'); await shot(A, '6-showdown-handy'); }

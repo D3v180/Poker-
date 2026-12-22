@@ -5,9 +5,9 @@ Poker, Blackjack und ein Lügenspiel für eine private Runde. Reines HTML, CSS u
 - **Card Table:** Das iPad ist der Host und zeigt Board, Pot und Bets. Jeder hat seine Karten auf dem Handy. Bots (Easy, Medium, Hard) füllen freie Plätze.
 - **Chip Bank:** Ihr spielt mit echten Karten, die App verwaltet Stacks, Blinds, Side Pots, Rebuys, Cash-outs und Abrechnung.
 - **Blackjack:** Das iPad ist der Dealer, alle spielen am Handy dagegen (Hit, Stand, Double, Split).
-- **Liar's Table:** Lügen, anzweifeln, abdrücken. Mit Karten oder Würfeln, als Duell oder klassisch. Gezielt wird durch Wischen oder durch Bewegen des Handys.
+- **Liar's Table:** Lügen, anzweifeln, abdrücken. Mit Karten oder Würfeln, als Duell oder klassisch. Gespielt wird in einem 3D-Raum: Jeder wählt eine von neun Figuren, schaut vom eigenen Platz auf den Tisch und zielt durch Wischen oder durch Bewegen des Handys. Ohne WebGL oder nach „3D ausschalten“ im Menü gibt es eine flache Ansicht.
 
-Die erste Version ohne die neuen Spiele liegt unter `v1/` und als Git-Tag `v1` bereit. Sie speichert getrennt.
+Die erste Version ohne die neuen Spiele liegt unter `v1/` bereit (Stand von Commit `ef04bd7`). Sie speichert getrennt.
 
 ## Ohne Claude-Konto spielen
 
@@ -27,12 +27,17 @@ Internet ist also nötig. Eigene Server stellt man vor den Skripten in `index.ht
 | `js/engine.js` | Regeln, Pots, Handbewertung, Abrechnung |
 | `js/blackjack.js`, `js/liar.js` | Regeln und Bots der beiden Spiele |
 | `js/games.js` | Oberfläche der beiden Spiele |
+| `js/table3d.js`, `js/figures.js` | 3D-Raum, Figurenwahl und die neun Figuren (three.js, wird erst bei Bedarf geladen) |
 | `js/aim.js` | Zielrichtung aus den Bewegungssensoren, Ton, Vibration |
 | `js/bots.js` | Bots, sehen nur eigene und offene Karten |
 | `js/host.js` | Spielleitung auf dem iPad |
 | `js/net.js` | Verbindung (claude.ai, WebRTC, Vermittlungsserver) |
 | `js/store.js` | Speichern von Spielen und Händen |
 | `js/app.js` | Oberfläche |
+
+## Zielen durch Bewegen
+
+Alle sitzen um das iPad, in der Reihenfolge, die der Bildschirm zeigt. Jeder richtet sein Handy einmal auf die Mitte des iPads und tippt auf „Ausrichten“. Danach folgt der Blick im 3D-Raum dem Handy. Benutzt werden nur die Bewegungssensoren, keine Kamera. Zeigt der Blick mit der Zeit daneben, hilft „Neu ausrichten“.
 
 ## Aussehen
 
@@ -41,4 +46,9 @@ Farben stehen oben in `style.css`, das Skaper-Studios-Zeichen als `#logo` in `in
 ## Tests
 
 `node test/engine.test.js`, `node test/games.test.js`, `node test/bots.sim.js 4000`, `node test/games.e2e.js bj|deck|dice`, `node test/e2e.js peer|relay|room|chips|solo` (braucht `playwright`, `peer`, `aedes` und `ws`).
-- `node test/fit.js` prüft 14 Bildschirmgrößen auf Überlappungen und abgeschnittene Knöpfe (braucht `playwright`)
+- `node test/fit.js` prüft 14 Bildschirmgrößen auf Überlappungen und abgeschnittene Knöpfe (braucht `playwright`), mit `D3=1` die 3D-Ansichten
+- `D3=1 node test/games.e2e.js deck` spielt Liar's Table in 3D
+
+## Fremde Bestandteile
+
+three.js (MIT, `vendor/three-LICENSE.txt`), Space Grotesk (OFL, `vendor/space-grotesk-OFL.txt`), PeerJS (MIT) und ein QR-Code-Generator in `vendor/`. Figuren und Raum sind eigene Entwürfe.

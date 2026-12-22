@@ -105,7 +105,7 @@
       id: G.id, code: G.code, m: 'liar', ph: G.ph, h: G.hand, tk: G.tk, turn: G.turn, on: G.started ? 1 : 0, end: G.ended ? 1 : 0, tm: G.cfg.timer || undefined,
       v2: G.cfg.play, sh: G.cfg.shoot, wi: G.cfg.wild ? 1 : 0, r: G.rank, L: L || undefined, bid: G.bid || undefined, lp: G.lastPlay ? { s: G.lastPlay.s, n: G.lastPlay.c.length } : undefined,
       rv: G.rv || undefined, sr: G.shooter || undefined, aim: G.aim || undefined, bang: G.bang || undefined, ch: G.champ || undefined,
-      s: G.seats.map(s => Object.assign(E.pubSeat(G, s, on), { s: undefined, y: undefined, p: s.alive ? 1 : undefined, u: s.used || undefined, l: s.said || undefined, g: s.gun ? s.gun.n : 0, wn: s.wins || undefined, dc: open && s.hole && (s.alive || G.bang && G.bang.t === s.id) ? s.hole : undefined }))
+      s: G.seats.map(s => Object.assign(E.pubSeat(G, s, on), { s: undefined, y: undefined, p: s.alive ? 1 : undefined, u: s.used || undefined, l: s.said || undefined, g: s.gun ? s.gun.n : 0, wn: s.wins || undefined, sk: s.skin, dc: open && s.hole && (s.alive || G.bang && G.bang.t === s.id) ? s.hole : undefined }))
     };
   }
   const priv = G => { const o = {}; for (const s of G.seats) if (s.client && s.hole) o[s.client] = s.hole; return o; };

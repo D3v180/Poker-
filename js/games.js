@@ -56,6 +56,33 @@ window.GameUI = u => {
     }
   };
 
+  /* ---- 3D-Raum: lädt im Hintergrund, bis dahin und ohne WebGL gilt die flache Ansicht ---- */
+  let view = null, pk = null;
+  const d3 = () => { if (!Table3D.wanted()) return false; if (Table3D.ready) return true; if (!u.ui.l3) { u.ui.l3 = 1; Table3D.load().then(ok => { if (ok) redo(); }); } return false; };
+  function show3(P, me) {
+    const el = $('#v3'); if (!el) return; if (!d3()) { if (view) { view.free(); view = null; } return; }
+    if (!view || view.el !== el) { if (view) view.free();
+      view = Table3D.View(el, me ? { me: () => u.me() ? u.me().i : null, tag: (s, i, P) => tag3(s, i, P, 1), avoid: () => document.querySelectorAll('#gi>.i3,#gi>.say'), targets: P => P.s.filter(s => s.p && s.i !== me).map(s => s.i), steer: () => motion() ? Aim.dir : null, tilt: () => Aim.tilt, onTarget(id) { u.ui.target = id; if (id) Sound.buzz(15); announce(id); u.render(); } }
+        : { tag: tag3, avoid: () => document.querySelectorAll('#lm .i3,#say'), targets: () => [], onTap: id => u.seat(id) }); window.VIEW3 = view; }
+    view.sync(P);
+  }
+  const tag3 = (s, i, P, small) => { const v = liar.seat(s, i, P); return { cls: `${v.turn ? 'turn' : ''} ${v.dim ? 'fold' : ''} ${/target/.test(v.cls) ? 'target' : ''} ${v.win ? 'win' : ''}`, html: P.ph === 'reveal' && P.rv.call === s.i ? '<b class="shout">Liar!</b>' : `<b>${s.x ? '<i class="gone-dot"></i>' : ''}${esc(s.n)}</b>${small ? '' : v.st}${v.la ? `<small>${v.la}</small>` : ''}` }; };
+  /* Zielwechsel gebremst melden, damit das Netz nicht mit jedem Grad Bewegung arbeitet. */
+  let wantId, sentId, sendId = 0; function announce(id) { wantId = id; if (!sendId) flushAim(); }
+  function flushAim() { const P = u.C && u.C.S; if (!P || P.ph !== 'shoot' || sentId === P.tk + ':' + wantId) return; sentId = P.tk + ':' + wantId; u.C.send({ a: 'aim', t: wantId }); sendId = setTimeout(() => { sendId = 0; flushAim(); }, 250); }
+
+  /* ---- Figur auswählen ---- */
+  const pickBox = '<div class="pk" id="pk3"></div><div id="pkf"></div>';
+  function pickMount(P, s) {
+    const el = $('#pk3'), ui = u.ui; if (!el) return; if (!pk || pk.el !== el) { if (pk) pk.free(); ui.pick = s.sk || 0; pk = Table3D.Picker(el, ui.pick, k => { ui.pick = k; pickFoot(); }); window.PICK3 = pk; } pickFoot();
+  }
+  function pickFoot() {
+    const P = u.C && u.C.S, f = $('#pkf'); if (!P || !f) return; const k = u.ui.pick, s = u.me(), o = P.s.find(x => x.sk === k && x !== s && x.k === 'h' && x.c), mine = s && s.sk === k;
+    put(f, `<div class="row pkn"><button class="btn" data-do="pkgo:-1" aria-label="Vorherige Figur">‹</button><h2 class="grow" aria-live="polite">${Figures.NAMES[k]}</h2><button class="btn" data-do="pkgo:1" aria-label="Nächste Figur">›</button></div><button class="btn go big" data-do="skin" ${o || mine ? 'disabled' : ''}>${mine ? 'Das bist du' : o ? 'Vergeben an ' + esc(o.n) : 'Diese Figur nehmen'}</button>`);
+  }
+  /* Merkt sich die zuletzt gewählte Figur und meldet sie einmal je Tisch. */
+  function wish(P, s) { const k = Store.get('skin'), C = u.C; if (k === undefined || C.wished === P.id) return; C.wished = P.id; if (k !== s.sk) C.send({ a: 'skin', v: k }); }
+
   /* ================= Liar's Table ================= */
   const bidT = (b, w) => `${b.n} × ${die(b.f, 'sm', w)}`;
   const spoil = (P, s) => P.ph === 'bang' && P.bang.hit && P.bang.t === s.i; // erst nach der Animation verraten
@@ -77,12 +104,14 @@ window.GameUI = u => {
   const liar = {
     name: "Liar's Table", unit: 'Runde',
     kv: P => `<div class="kv">Runde<b>${P.h}</b></div><div class="kv hideXS">Im Spiel<b>${P.s.filter(s => s.p).length} von ${P.s.length}</b></div>`,
-    mid: '<div id="lm"></div><div class="say" id="say" aria-live="polite"></div>', extra: '<svg id="beam" aria-hidden="true"><line/></svg>',
+    mid: '<div id="lm"></div><div class="say" id="say" aria-live="polite"></div>', extra: '<div id="v3"></div><svg id="beam" aria-hidden="true"><line/></svg>',
     draw(P) {
+      const three = d3(); $('#felt').classList.toggle('d3', three); if (three) { put($('#lm'), info3(P)); put($('#say'), P.ph === 'play' ? esc(lsay(P)) : ''); show3(P); return shotSound(P, 1); } show3(P);
       put($('#lm'), P.ph === 'reveal' ? verdict(P) : P.ph === 'bang' ? bang(P) : P.ph === 'done' ? winner(P) : P.ph === 'shoot' ? `<div class="shoot">${drum(by(P, P.sr).g)}<span class="soft">Kammer ${by(P, P.sr).g + 1} von 6</span></div>` : ask(P));
       put($('#say'), esc(lsay(P))); shotSound(P, 1);
     },
     after(P) { // Ziellinie zwischen den Plätzen
+      if ($('#felt').classList.contains('d3')) return;
       const f = $('#felt'), l = $('#beam line'), a = P.s.findIndex(s => s.i === P.sr), b = P.s.findIndex(s => s.i === (P.bang ? P.bang.t : P.aim)), on = a >= 0 && b >= 0 && a !== b && !f.classList.contains('flat') && (P.ph === 'shoot' || P.ph === 'bang');
       $('#beam').style.display = on ? '' : 'none'; if (!on) return;
       const F = f.getBoundingClientRect(), c = k => { const r = $('#seats').children[k].children[1].getBoundingClientRect(); return [r.x + r.width / 2 - F.x, r.y + r.height / 2 - F.y]; }, [x1, y1] = c(a), [x2, y2] = c(b);
@@ -98,14 +127,25 @@ window.GameUI = u => {
       return `<div class="row"><span class="soft grow">${P.v2 === 'dice' ? (P.wi ? 'Einsen zählen als jede Zahl.' : 'Einsen zählen nur als Eins.') : 'Joker zählen immer als wahr.'}</span>${off ? `<button class="btn small" data-do="force">Für ${esc(s.n)} spielen</button>` : ''}</div>`;
     },
     mini: (s, i, P) => { const sp = spoil(P, s); return { turn: i === P.turn || P.ph === 'shoot' && P.sr === s.i, dim: !s.p && !sp, cls: P.ph === 'shoot' && P.aim === s.i ? 'target' : '', st: pips(s.g), la: s.p || sp ? s.dc ? s.dc.map(d => die(d, 'xs ' + (d === P.bid.f || P.wi && d === 1 ? 'hit' : ''), P.wi)).join('') : said(P, s) || (P.v2 === 'deck' ? cnt(s) + ' Karten' : '') : 'Raus' }; },
+    drawn(P, s) { show3(P, s.i); wish(P, s); },
+    lobby(P, s) {
+      wish(P, s); if (!d3()) return false; const app = $('#app'); if (!$('#pk3')) { app._h = null; app.innerHTML = `<div class="pickp"><h1>Wähle deine Figur</h1>${pickBox}<div id="pkm"></div></div>`; }
+      pickMount(P, s); put($('#pkm'), `${u.btn('aimset', motion() ? 'Handy neu ausrichten' : 'Umschauen durch Bewegen einrichten')}${u.solo ? u.btn('next', 'Spiel starten', s.sk === Store.get('skin') ? 'go' : '') : `<p class="soft">${P.s.length} am Tisch. Der Host startet das Spiel.</p>`}${u.btn('home', 'Zurück', 'ghost small')}`); return true;
+    },
     phone(P, s, i, sent) {
       const ui = u.ui, me = s.i, C = u.C.cards, dice = P.v2 === 'dice', mine = P.turn === i && !P.pa && !sent, gun = P.ph === 'shoot' && P.sr === me && !P.pa && !sent;
       shotSound(P, 0, me);
       let body = '', foot = '';
-      if (ui.ltk !== P.tk) { ui.ltk = P.tk; ui.sel = []; const b = P.bid; ui.bn = b ? b.f === 6 ? b.n + 1 : b.n : 1; ui.bf = b ? b.f === 6 ? 1 : b.f + 1 : 2; if (b && ui.bn > (P.L ? P.L.max : 99)) { ui.bn = b.n; ui.bf = 6; } }
+      if (ui.ltk !== P.tk) { ui.ltk = P.tk; ui.sel = []; ui.target = null; const b = P.bid; ui.bn = b ? b.f === 6 ? b.n + 1 : b.n : 1; ui.bf = b ? b.f === 6 ? 1 : b.f + 1 : 2; if (b && ui.bn > (P.L ? P.L.max : 99)) { ui.bn = b.n; ui.bf = 6; } }
       const own = !C || !s.p ? '' : dice ? `<div class="dice own">${C.map(d => die(d, '', P.wi)).join('')}</div>`
         : `<div class="lh">${C.map((c, k) => s.u >> k & 1 ? '' : `<button class="pickc ${ui.sel.includes(k) ? 'on' : ''}" data-do="pickc:${k}" aria-pressed="${ui.sel.includes(k)}" ${mine && P.L && P.L.play ? '' : 'disabled'}>${lcard(c, c === P.r || c === 3 ? 'hit' : '')}</button>`).join('')}</div>`;
-      if (P.ph === 'done') { body = winner(P, me); if (u.solo) foot = '<button class="btn go" data-do="next">Nochmal spielen</button>'; }
+      const three = d3();
+      if (three && P.ph !== 'play') {
+        body = info3(P, me); if (P.ph === 'done' && u.solo) foot = '<button class="btn go" data-do="next">Nochmal spielen</button>';
+        if (gun && P.sh === 'duel') { const t = by(P, ui.target); body = `<div class="i3"><strong>${motion() ? 'Zeige mit dem Handy auf dein Ziel' : 'Wische zu deinem Ziel'}</strong><span class="soft">Kammer ${s.g + 1} von 6, Trefferchance 1 von ${6 - s.g}</span></div>${X}`; foot = `<div class="main3 aimrow">${motion() ? '' : '<button class="btn" data-do="aimstep:-1" aria-label="Ziel links">‹</button>'}<button class="btn go big" id="fire" data-do="fire" ${ui.target ? '' : 'disabled'}>${ui.target ? 'Auf ' + esc(t.n) + ' schießen' : 'Kein Ziel'}</button>${motion() ? '' : '<button class="btn" data-do="aimstep:1" aria-label="Ziel rechts">›</button>'}</div><button class="btn ghost small" data-do="aimset">${motion() ? 'Neu ausrichten oder wischen' : 'Durch Bewegen zielen'}</button>`; }
+        else if (gun) foot = '<button class="btn go big" data-do="fire">Abdrücken</button>';
+      }
+      else if (P.ph === 'done') { body = winner(P, me); if (u.solo) foot = '<button class="btn go" data-do="next">Nochmal spielen</button>'; }
       else if (P.ph === 'reveal') body = verdict(P);
       else if (P.ph === 'bang') body = bang(P, me);
       else if (P.ph === 'shoot') {
@@ -114,16 +154,25 @@ window.GameUI = u => {
         else if (P.aim === me && P.sr !== me) body = `<div class="danger">${X}<strong>${esc(by(P, P.sr).n)} zielt auf dich</strong><span>Kammer ${by(P, P.sr).g + 1} von 6</span></div>`;
         else body = `<div class="shoot">${drum(by(P, P.sr).g)}<strong>${esc(lsay(P))}</strong></div>`;
       } else {
-        body = `${ask(P)}<div class="say">${!s.p ? 'Du bist raus und schaust zu' : mine ? 'Du bist dran' : esc(sent ? 'Zug wird gesendet' : lsay(P))}</div>${own}`;
+        body = `${three ? info3(P, me) : ask(P)}<div class="say">${!s.p ? 'Du bist raus und schaust zu' : mine ? 'Du bist dran' : esc(sent ? 'Zug wird gesendet' : lsay(P))}</div>${own}`;
         if (mine && P.L) {
           const lie = P.L.call ? `<button class="btn terra" data-do="g:call">Liar!</button>` : '';
           if (dice) foot = `${P.L.bid ? `<div class="bidrow"><button class="btn" data-do="bn:-1" aria-label="Weniger">−</button><b class="num">${ui.bn} ×</b><button class="btn" data-do="bn:1" aria-label="Mehr">+</button></div><div class="faces">${[1, 2, 3, 4, 5, 6].map(f => `<button data-do="bf:${f}" aria-pressed="${ui.bf === f}">${die(f, '', P.wi)}</button>`).join('')}</div>` : ''}<div class="main3">${lie}${P.L.bid ? `<button class="btn go" data-do="bid" ${L.higher(P.bid, ui.bn, ui.bf) && ui.bn <= P.L.max ? '' : 'disabled'}>Bieten<b>${ui.bn} × ${ui.bf}</b></button>` : ''}</div>`;
           else foot = `<div class="main3">${lie}${P.L.play ? `<button class="btn go" data-do="lay" ${ui.sel.length ? '' : 'disabled'}>${ui.sel.length ? `${ui.sel.length} ${ui.sel.length === 1 ? 'Karte' : 'Karten'} legen` : 'Karten wählen'}</button>` : ''}</div>`;
         }
       }
-      return { mine: mine || gun, body, foot, top: top(P), timer: mine || gun, cls: P.ph === 'shoot' && P.aim === me && P.sr !== me ? 'alarm' : P.ph === 'bang' && P.bang.t === me && P.bang.hit ? 'hitme' : '' };
+      return { mine: mine || gun, body, foot, top: top(P), timer: mine || gun, cls: (three ? 'g3 ' : '') + (P.ph === 'shoot' && P.aim === me && P.sr !== me ? 'alarm' : P.ph === 'bang' && P.bang.t === me && P.bang.hit ? 'hitme' : '') };
     }
   };
+  /* Texttafel über dem 3D-Raum: das Geschehen selbst zeigen die Figuren. */
+  function info3(P, me) {
+    const box = (h, s = '') => `<div class="i3">${h}${s ? `<span>${s}</span>` : ''}</div>`, n = x => x.i === me ? 'Du' : esc(x.n);
+    if (P.ph === 'play') return P.v2 === 'dice' ? P.bid ? box(`<span class="soft">${n(by(P, P.bid.s))} ${P.bid.s === me ? 'bietest' : 'bietet'}</span><strong class="bidt">${bidT(P.bid, P.wi)}</strong>`) : box('<strong>Noch kein Gebot</strong>') : box(`<span class="soft">Gefragt sind</span><strong>${L.PL[P.r]}</strong>`, P.lp ? `${n(by(P, P.lp.s))} ${P.lp.s === me ? 'hast' : 'hat'} ${P.lp.n} gelegt` : 'Noch nichts gelegt');
+    if (P.ph === 'reveal') { const r = P.rv, b = by(P, r.by), a = by(P, r.call), h = r.by === me; return `<div class="i3 late ${r.ok ? 'ok' : 'lie'}"><span class="soft">${n(a)} ${r.call === me ? 'rufst' : 'ruft'} Liar!</span><strong>${n(b)} ${h ? 'hast' : 'hat'} ${r.ok ? 'die Wahrheit gesagt' : 'gelogen'}</strong><span>${P.v2 === 'dice' ? `Geboten ${bidT(P.bid, P.wi)}, es sind ${r.n}` : 'Gelegt: ' + r.c.map(c => L.RANK[c]).join(', ')}</span></div>`; }
+    if (P.ph === 'shoot') { const s = by(P, P.sr), self = P.sh === 'classic'; return box(`<strong>${P.aim === me && s.i !== me ? esc(s.n) + ' zielt auf dich' : self ? n(s) + (s.i === me ? ' musst' : ' muss') + ' abdrücken' : P.aim ? n(s) + ' zielt auf ' + esc(by(P, P.aim).n) : n(s) + ' sucht ein Ziel'}</strong>`, `Kammer ${s.g + 1} von 6`); }
+    if (P.ph === 'bang') { const b = P.bang, t = by(P, b.t); return `<div class="i3 res3 ${b.hit ? 'lie' : 'ok'}"><strong>${b.hit ? n(t) + (t.i === me ? ' bist raus' : ' ist raus') : 'Klick. Leer.'}</strong></div>`; }
+    return box(`<strong>${P.ch === me ? 'Du gewinnst' : esc(by(P, P.ch).n || 'Niemand') + (P.ch ? ' gewinnt' : '')}</strong>`);
+  }
   const top = P => `<div class="kv">Runde<b>${P.h}</b></div>`;
 
   /* Zielen auf dem Handy: Wischen oder Bewegen, beides über dieselbe Leiste. */
@@ -160,7 +209,7 @@ window.GameUI = u => {
     if (!host && !u.solo && b.s !== me && b.t !== me) return; Sound.spin(); setTimeout(() => { if (b.hit) { Sound.bang(); if (b.t === me) Sound.buzz([200, 60, 400]); } else { Sound.click(); if (b.t === me) Sound.buzz(40); } }, 1000 / (window.POKER_SPEED || 1));
   }
 
-  const setup = () => u.open('Zielen durch Bewegen', `<div class="list">${Aim.h === null ? `<p>Du zielst, indem du mit dem Handy auf die Person zeigst. Setzt euch dafür so um das iPad, wie die Plätze auf dem Bildschirm liegen.</p>${u.btn('aimon', 'Bewegung einschalten', 'go')}` : `<p>Halte das Handy so, dass seine Oberkante auf die <b>Mitte des iPads</b> zeigt. Tippe dann auf Ausrichten.</p>${u.btn('aimzero', 'Ausrichten', 'go')}`}${u.btn('aimswipe', 'Lieber wischen')}</div>`);
+  const setup = () => u.open('Umschauen und zielen', `<div class="list">${Aim.h === null ? `<p>Du schaust dich um und zielst, indem du das Handy bewegst. Eine Kamera wird nicht benutzt. Setzt euch dafür so um das iPad, wie die Plätze auf dem Bildschirm liegen.</p>${u.btn('aimon', 'Bewegung einschalten', 'go')}` : `<p>Halte das Handy so, dass seine Oberkante auf die <b>Mitte des iPads</b> zeigt. Tippe dann auf Ausrichten.</p>${u.btn('aimzero', 'Ausrichten', 'go')}`}${u.btn('aimswipe', 'Lieber wischen')}</div>`);
   const DO = {
     force() { u.H.force(); }, g(t) { u.act({ t }); },
     chip(n) { const s = u.me(); u.ui.bet = +n ? Math.min(s.s, u.ui.bet + +n) : u.C.S.min; u.render(); }, bet() { u.C.send({ a: 'bet', h: u.C.S.h, n: u.ui.bet }); u.render(); },
@@ -168,9 +217,16 @@ window.GameUI = u => {
     bn(d) { u.ui.bn = Math.max(1, Math.min(u.C.S.L.max, u.ui.bn + +d)); u.render(); }, bf(f) { u.ui.bf = +f; u.render(); }, bid() { u.act({ t: 'bid', n: u.ui.bn, f: u.ui.bf }); },
     aimto(id) { const st = $('#strip'), b = st && [...st.children].find(x => x.dataset.id === id); if (b && !motion()) st.scrollTo({ left: b.offsetLeft + b.offsetWidth / 2 - st.clientWidth / 2, behavior: 'smooth' }); },
     fire() { const P = u.C.S; if (P.sh === 'duel' && !u.ui.target) return; u.act({ t: 'fire', n: P.sh === 'duel' ? u.ui.target : P.sr }); },
+    aimstep(d) { if (view) view.step(+d); }, pkgo(d) { if (pk) pk.go(+d); },
+    skin() { const k = u.ui.pick; Store.set('skin', k); u.C.send({ a: 'skin', v: k }); if (pk) pk.pick(); if ($('#sheet').open) setTimeout(() => u.close(), 1100); else setTimeout(pickFoot, 400); },
+    figure() { u.open('Deine Figur', `<div class="pickd">${pickBox}</div>`); pickMount(u.C.S, u.me()); },
+    nskin(id) { u.H.edit(G => { const s = G.seats.find(x => x.id === id), used = G.seats.map(x => x.skin); for (let d = 1; d < 9; d++) { const k = (s.skin + d) % 9; if (!used.includes(k)) { s.skin = k; break; } } }); },
+    d3() { Store.set('3d', !Store.get('3d', true)); if (view) view.free(); view = null; u.close(); $('#app')._h = null; $('#app').innerHTML = ''; u.render(); },
     aimset: setup, async aimon() { if (await Aim.enable()) setup(); else { Store.set('aim', 'swipe'); u.close(); u.toast('Dieses Gerät liefert keine Bewegungsdaten. Du zielst durch Wischen.'); } },
     aimzero() { Aim.center(); Store.set('aim', 'motion'); u.close(); u.toast('Ausgerichtet. Zeig zum Zielen einfach auf die Person.'); redo(); }, aimswipe() { Store.set('aim', 'swipe'); u.close(); redo(); }
   };
-  function redo() { const g = $('#gi'); if (g) g._h = null; u.render(); }
-  return { games: { bj, liar }, DO, motion };
+  function redo() { const g = $('#gi'); if (g) g._h = null; const l = $('#people'); if (l) l._h = null; u.render(); }
+  let faces; const face = s => { if (!d3() || s.skin === undefined) return ''; if (!faces) { if (!u.ui.pf) { u.ui.pf = 1; setTimeout(() => { faces = Table3D.portraits(); redo(); }, 60); } return '<span class="pf"></span>'; } const i = `<img class="pf" src="${faces[s.skin]}" alt="${Figures.NAMES[s.skin]}">`; return s.client ? i : `<button class="pfb" data-do="nskin:${s.id}" aria-label="Andere Figur für ${esc(s.name)}">${i}</button>`; };
+  const menu3 = who => Table3D.can() ? (who && d3() ? u.btn('figure', 'Figur wechseln') : '') + u.btn('d3', Store.get('3d', true) ? '3D ausschalten' : '3D einschalten') : '';
+  return { games: { bj, liar }, DO, motion, face, menu3 };
 };
