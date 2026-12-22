@@ -8,8 +8,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const fmt = n => (Number(n) || 0).toLocaleString('de-DE');
 const put = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
 const RANK = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'], SUIT = ['Spades', 'Hearts', 'Diamonds', 'Clubs'];
-const card = (c, cls = '') => { c = c & 63; return `<span class="card ${(c & 3) === 1 || (c & 3) === 2 ? 'r' : ''} ${cls}" role="img" aria-label="${SUIT[c & 3]} ${RANK[c >> 2]}"><b>${RANK[c >> 2]}</b><svg aria-hidden="true"><use href="#s${c & 3}"/></svg></span>`; };
-const back = '<span class="card back" role="img" aria-label="verdeckte Karte"></span>', slot = '<span class="card slot"></span>';
+const logo = '<svg class="logo" aria-hidden="true"><use href="#logo"/></svg>';
+const card = (c, cls = '') => { c = c & 63; return `<span class="card ${(c & 3) === 1 || (c & 3) === 2 ? 'r' : ''} ${cls}" role="img" aria-label="${SUIT[c & 3]} ${RANK[c >> 2]}"><b>${RANK[c >> 2]}</b><svg aria-hidden="true"><use href="#s${c & 3}"/></svg>${logo}</span>`; };
+const back = `<span class="card back" role="img" aria-label="verdeckte Karte">${logo}</span>`, slot = '<span class="card slot"></span>';
 const cards = a => (a || []).map(c => card(c)).join('');
 const ACT = { sb: 'Small Blind', bb: 'Big Blind', fold: 'Fold', check: 'Check', call: 'Call', bet: 'Bet', raise: 'Raise', allin: 'All-in' };
 
@@ -29,8 +30,8 @@ function home() {
   const last = Store.get('sessions', []).find(s => !s.ended && !s.solo && Store.get('g.' + s.id)), name = Store.get('name', '');
   if (!app.querySelector('.home')) {
     app._h = null;
-    put(app, `<div class="home"><div class="scene" aria-hidden="true"><i></i>${pile(9, 74, 5)}${pile(24, 82, 3, 1)}${pile(78, 76, 6, 1)}<div class="fan">${[49, 45, 41, 37, 33].map((c, i) => card(c, '').replace('class="', `style="transform:rotate(${(i - 2) * 15}deg)" class="`)).join('')}</div></div>
-    <div class="start"><h1>Pokerrunde</h1>
+    put(app, `<div class="home"><div class="scene" aria-hidden="true">${logo}${pile(9, 74, 5)}${pile(24, 82, 3, 1)}${pile(78, 76, 6, 1)}<div class="fan">${[49, 45, 41, 37, -1].map((c, i) => (c < 0 ? back : card(c, '')).replace('class="', `style="transform:rotate(${(i - 2) * 15}deg)" class="`)).join('')}</div></div>
+    <div class="start"><div class="brand">${logo}<div><h1>Pokerrunde</h1><p>Skaper Studios</p></div></div>
       <form class="joinbox" data-form="join"><h3>Am Handy mitspielen</h3>
         <div class="row"><input id="jname" maxlength="12" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off" value="${esc(name)}"><input id="jcode" class="code" maxlength="4" placeholder="Code" aria-label="Tisch-Code" autocomplete="off" autocapitalize="characters" value="${esc(codeFromHash())}"></div>
         <button class="btn go">Beitreten</button><div id="open"></div></form>
@@ -67,7 +68,7 @@ function qr(code) {
   const q = qrcode(0, 'M'); q.addData(PAGE_URL + '#t-' + code); q.make();
   const n = q.getModuleCount(); let d = '';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
-  return `<div class="qr"><svg viewBox="0 0 ${n} ${n}" role="img" aria-label="QR-Code zum Beitreten" shape-rendering="crispEdges"><path d="${d}" fill="#1b1216"/></svg></div>`;
+  return `<div class="qr"><svg viewBox="0 0 ${n} ${n}" role="img" aria-label="QR-Code zum Beitreten" shape-rendering="crispEdges"><path d="${d}" fill="#0b1f26"/></svg></div>`;
 }
 function pairBox() {
   const G = H.G;
@@ -103,12 +104,12 @@ function table() {
   const G = H.G, P = E.pub(G, H.on); if (H.paused) P.pa = 1; const n = P.s.length, ch = P.m === 'chips';
   if (!app.querySelector('.table')) {
     app._h = null;
-    put(app, `<div class="table"><div class="bar" id="bar"></div><div class="felt" id="felt"><div class="mid"><div class="pots" id="street"></div><div class="board" id="board"></div><div><div class="pot" id="pot"></div><div class="pots" id="pots"></div></div><div class="say" id="say" aria-live="polite"></div></div><div id="seats"></div></div><div class="foot" id="foot"></div></div>`);
+    put(app, `<div class="table ${ch ? 'bank' : ''}"><div class="bar" id="bar"></div><div class="felt" id="felt">${logo}<div class="mid"><div class="pots" id="street"></div><div class="board" id="board"></div><div><div class="pot" id="pot"></div><div class="pots" id="pots"></div></div><div class="say" id="say" aria-live="polite"></div></div><div id="seats"></div></div><div class="foot" id="foot"></div></div>`);
     new ResizeObserver(() => { if (H && view === 'host') place(); }).observe($('#felt'));
   }
   const up = G.cfg.up ? G.cfg.up - (G.hand - 1) % G.cfg.up : 0;
-  put($('#bar'), `<div class="kv">Tisch<b>${G.code}</b></div><div class="kv">Blinds<b>${fmt(P.sb)} / ${fmt(P.bb)}</b></div><div class="kv">Hand<b>${P.h}</b></div>${up ? `<div class="kv hideS">Blinds steigen in<b>${up} ${up === 1 ? 'Hand' : 'Händen'}</b></div>` : ''}<span class="grow"></span>
-    ${ch ? `<button class="btn small" data-do="undo" ${H.undo.length ? '' : 'disabled'}>Zurücknehmen</button>` : `<button class="btn small" data-do="pause">${H.paused ? 'Weiter' : 'Pause'}</button>`}<button class="btn small" data-do="menu">Menü</button>`);
+  put($('#bar'), `<div class="kv">Tisch<b>${G.code}</b></div><div class="kv">Blinds<b>${fmt(P.sb)} / ${fmt(P.bb)}</b></div><div class="kv hideXS">Hand<b>${P.h}</b></div>${up ? `<div class="kv hideS">Blinds steigen in<b>${up} ${up === 1 ? 'Hand' : 'Händen'}</b></div>` : ''}<span class="grow"></span>
+    ${ch ? `<button class="btn small" data-do="undo" aria-label="Zurücknehmen" ${H.undo.length ? '' : 'disabled'}><span class="hideXS">Zurücknehmen</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg></button>` : `<button class="btn small" data-do="pause">${H.paused ? 'Weiter' : 'Pause'}</button>`}<button class="btn small" data-do="menu">Menü</button>`);
   put($('#street'), ch ? (E.live(G) ? (G.pending === 'award' && G.runout ? 'Alle All-in: restliche Karten aufdecken' : REAL[P.ph]) : '') : '');
   const bd = $('#board'); bd.style.display = ch ? 'none' : '';
   if (bd.children.length !== 5) bd.innerHTML = '<div></div>'.repeat(5);
@@ -133,6 +134,9 @@ function table() {
 function place() {
   const f = $('#felt'), seats = $('#seats'); if (!f || !seats) return;
   const W = f.clientWidth, Hh = f.clientHeight, n = seats.children.length; if (!W || !n) return;
+  /* Zu wenig Platz für einen runden Tisch (Handy als Host): Board oben oder links, Plätze als Kacheln. */
+  const flat = W < 560 || Hh < 330; f.classList.toggle('flat', flat); f.classList.toggle('wide', flat && W >= 560);
+  if (flat) { f.style.setProperty('--sw', '96px'); for (const el of seats.children) { el.style.left = el.style.top = ''; el.dataset.v = ''; el.classList.remove('up', 'down', 'side'); } return; }
   const sw = Math.max(84, Math.min(158, W * (n > 6 ? .15 : .17), Hh * .27)), sh = sw * .56 + 74;
   f.style.setProperty('--sw', sw + 'px'); f.style.setProperty('--ix', sw * .5 + 'px'); f.style.setProperty('--iy', sh * .5 + 'px');
   const a = W / 2 - sw / 2 - 12, b = Hh / 2 - sh / 2 - 6, pts = [], sg = (v, p) => Math.sign(v) * Math.abs(v) ** p; let len = 0;
@@ -227,11 +231,11 @@ function phone() {
   const i = S.s.indexOf(seat), ch = S.m === 'chips', mine = S.turn === i && !S.pa && !C.q.some(m => m.a === 'act' && m.tk === S.tk), n = S.s.length;
   if (!app.querySelector('.phone')) {
     app._h = null;
-    put(app, `<div class="phone"><div id="ptop"></div><div class="others" id="oth"></div><div class="hand"><div class="top"><div class="board" id="pb"></div><div class="pot" id="pp"></div><div class="say" id="ps" aria-live="polite"></div></div><div id="pm" style="align-self:center"></div><div class="me" id="pi"></div></div><div class="foot" id="pf"></div></div>`);
+    put(app, `<div class="phone"><div id="ptop"></div><div class="others" id="oth"></div><div class="hand"><div class="inner ${ch ? 'ch' : ''}"><div class="board" id="pb"></div><div class="info"><div class="pot" id="pp"></div><div class="say" id="ps" aria-live="polite"></div><div class="str" id="px"></div></div><div id="pm"></div><div class="me" id="pi"></div></div></div><div class="foot" id="pf"></div></div>`);
   }
   app.firstChild.classList.toggle('myturn', mine);
   put($('#ptop'), `${st !== 'on' ? '<div class="banner">Verbindung unterbrochen, wird neu aufgebaut</div>' : ''}<div class="bar"><div class="kv">Tisch<b>${esc(C.code)}</b></div><div class="kv">Blinds<b>${fmt(S.sb)} / ${fmt(S.bb)}</b></div><span class="grow"></span><button class="btn small" data-do="${solo ? 'solomenu' : 'pmenu'}">Menü</button></div>`);
-  put($('#oth'), Array.from({ length: n - 1 }, (_, k) => (i + 1 + k) % n).map(j => { const s = S.s[j]; return `<div class="mini ${j === S.turn ? 'turn' : ''} ${s.f || !s.p ? 'fold' : ''}">${j === S.btn ? '<span class="dealer">D</span>' : ''}<span class="nm">${esc(s.n)}</span><span class="st">${fmt(s.s)}</span><span class="la">${s.b ? fmt(s.b) + ' ' : ''}${esc(lastText(s))}</span>${s.hc ? `<span class="hole">${cards(s.hc)}</span>` : ''}</div>`; }).join(''));
+  put($('#oth'), Array.from({ length: n - 1 }, (_, k) => (i + 1 + k) % n).map(j => { const s = S.s[j]; return `<div class="mini ${j === S.turn ? 'turn' : ''} ${s.f || !s.p ? 'fold' : ''}">${j === S.btn ? '<span class="dealer">D</span>' : ''}<span class="nm">${esc(s.n)}</span><span class="st">${fmt(s.s)}</span><span class="la">${s.b ? fmt(s.b) + ' ' : ''}${esc(s.b && s.l && { sb: 'SB', bb: 'BB' }[s.l[0]] || lastText(s))}</span>${s.hc ? `<span class="hole">${cards(s.hc)}</span>` : ''}</div>`; }).join(''));
   const pb = $('#pb'); pb.style.display = ch ? 'none' : ''; if (pb.children.length !== 5) pb.innerHTML = '<div></div>'.repeat(5);
   for (let k = 0; k < 5; k++) put(pb.children[k], S.b[k] == null ? slot : card(S.b[k], 'in'));
   put($('#pp'), S.pot ? `<span class="chip"></span>${fmt(S.pot)}` : '');
@@ -239,7 +243,8 @@ function phone() {
   const cs = C.cards && seat.p ? C.cards : null;
   put($('#pm'), ch ? '' : cs ? `<button class="mine ${seat.f ? 'gone' : ''}" data-do="peek" aria-label="Karten ${ui.hide ? 'ansehen' : 'verdecken'}">${ui.hide ? back + back : cards(cs)}</button>` : `<div class="mine">${slot + slot}</div>`);
   const strength = cs && !ui.hide && !seat.f && S.b.length >= 3 ? E.describe(E.evaluate(cs.concat(S.b))) : '';
-  put($('#pi'), `<span><span class="soft">Dein Stack</span> <span class="num">${fmt(seat.s)}</span></span>${seat.p && seat.t ? `<span><span class="soft">Schon im Pot</span> <span class="num">${fmt(seat.t)}</span></span>` : ''}${strength ? `<span>${strength}</span>` : ''}`);
+  put($('#pi'), `<span><span class="soft">Dein Stack</span> <span class="num">${fmt(seat.s)}</span></span>${seat.p && seat.t ? `<span><span class="soft">Schon im Pot</span> <span class="num">${fmt(seat.t)}</span></span>` : ''}`);
+  put($('#px'), strength);
   let f = '';
   if (mine) f = (S.tm ? `<div class="time"><i data-k="${S.tk}" style="animation-duration:${S.tm | 0}s"></i></div>` : '') + actions(S, i);
   else if (seat.o) f = '<button class="btn go" data-do="out:0">Sit in</button>';

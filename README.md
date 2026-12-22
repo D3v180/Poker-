@@ -27,6 +27,11 @@ Internet ist also nötig. Eigene Server stellt man vor den Skripten in `index.ht
 | `js/store.js` | Speichern von Spielen und Händen |
 | `js/app.js` | Oberfläche |
 
+## Aussehen
+
+Farben stehen oben in `style.css`, das Skaper-Studios-Zeichen als `#logo` in `index.html`, die App-Symbole in `icons/`.
+
 ## Tests
 
 `node test/engine.test.js`, `node test/bots.sim.js 4000`, `node test/e2e.js peer|relay|room|chips|solo` (braucht `playwright`, `peer`, `aedes` und `ws`).
+- `node test/fit.js` prüft 14 Bildschirmgrößen auf Überlappungen und abgeschnittene Knöpfe (braucht `playwright`)
