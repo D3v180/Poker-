@@ -3,7 +3,7 @@
 Texas Hold'em für eine private Runde. Reines HTML, CSS und JavaScript, kein Build-Schritt.
 
 - **Card Table:** Das iPad ist der Host und zeigt Board, Pot und Bets. Jeder hat seine Karten auf dem Handy. Bots (Easy, Medium, Hard) füllen freie Plätze.
-- **Chip Bank:** Ihr spielt mit echten Karten, die App verwaltet Stacks, Blinds, Side Pots, Rebuys und Abrechnung.
+- **Chip Bank:** Ihr spielt mit echten Karten, die App verwaltet Stacks, Blinds, Side Pots, Rebuys, Cash-outs und Abrechnung.
 
 ## Ohne Claude-Konto spielen
 

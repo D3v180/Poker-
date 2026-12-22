@@ -48,6 +48,16 @@ t('Side Pots', () => {
   assert(E.award(G, [['s1'], ['s2', 's3']])); assert.deepEqual(G.seats.map(s => s.stack), [150, 150, 450]);
 });
 t('Beide Blinds verlassen den Tisch: der Letzte bekommt den Pot', () => { const G = mk([100, 100, 100]); E.startHand(G); E.removeSeat(G, 's2'); E.removeSeat(G, 's3'); while (E.live(G)) E.advance(G); assert.equal(G.seats[0].stack, 110); assert.equal(G.seats.reduce((n, s) => n + s.stack, 0), 300); });
+t('Host entfernt Chips: sofort, vorgemerkt, und die Abrechnung stimmt', () => {
+  const G = mk([100, 100]); assert.equal(E.cashout(G, 's1', 30), 30); assert.equal(E.cashout(G, 's1', 0), false); assert.equal(G.seats[0].stack, 70);
+  E.startHand(G); assert.equal(E.cashout(G, 's2', 40), 'later'); const st = G.seats[1].stack; assert.equal(G.seats[1].stack, st);
+  E.act(G, G.turn, 'fold'); E.advance(G); assert.equal(G.ph, 'done'); assert.equal(G.seats[1].cash, 40); assert.equal(G.seats[1].co, 0);
+  assert.equal(G.seats.reduce((n, s) => n + s.stack + (s.cash || 0), 0), 200); const r = E.settle(G); assert(r.even); assert.equal(r.rows.reduce((n, x) => n + x.d, 0), 0);
+  assert.equal(E.cashout(G, 's1', 9999), G.seats[0].cash - 30); assert.equal(G.seats[0].stack, 0); });
+t('Host gibt Chips dazu: sofort und vorgemerkt', () => {
+  const G = mk([100, 100]); assert.equal(E.addChips(G, 's1', 50), 50); assert.deepEqual([G.seats[0].stack, G.seats[0].buyin], [150, 150]);
+  E.startHand(G); assert.equal(E.addChips(G, 's1', 25), 'later'); assert.equal(G.seats[0].buyin, 150); E.act(G, G.turn, 'fold'); E.advance(G);
+  assert.equal(G.seats[0].buyin, 175); assert.equal(sum(G), 275); assert(E.settle(G).even); });
 t('Abrechnung geht auf', () => { const G = mk([100, 100, 100]); [250, 0, 50].forEach((n, i) => G.seats[i].stack = n); const r = E.settle(G); assert(r.even); assert.deepEqual(r.pays, [{ from: 'P1', to: 'P0', n: 100 }, { from: 'P2', to: 'P0', n: 50 }]); });
 t('Zufallsspiel: 30000 Hände, Chips bleiben erhalten, nichts hängt', () => {
   let sd = +process.argv[2] || 1; const R = n => { sd = (sd * 48271) % 2147483647; return Math.floor(sd / 2147483647 * n); };
@@ -58,10 +68,11 @@ t('Zufallsspiel: 30000 Hände, Chips bleiben erhalten, nichts hängt', () => {
       for (let k = 0; E.live(G); k++) {
         assert(k < 400, 'hängt');
         if (R(150) === 0) { const s = G.seats[R(G.seats.length)]; E.removeSeat(G, s.id); }
+        else if (R(60) === 0) E.cashout(G, G.seats[R(G.seats.length)].id, 1 + R(80));
         else if (G.pending === 'award') assert(E.award(G, G.pots.map(p => [p.e[R(p.e.length)]].concat(R(5) ? [] : p.e.slice(0)).filter((x, i, a) => a.indexOf(x) === i))));
         else if (G.pending) assert(E.advance(G));
         else { const L = E.legal(G, G.turn), x = R(10); const err = x < 2 && !L.check ? E.act(G, G.turn, 'fold') : x < 7 || !L.raise ? E.act(G, G.turn, L.check ? 'check' : 'call') : E.act(G, G.turn, 'raise', L.min + R(L.max - L.min + 1)); assert.equal(err, null); }
-        assert.equal(sum(G) + G.gone.reduce((n, s) => n + s.stack, 0), tot);
+        assert.equal(sum(G) + G.seats.reduce((n, s) => n + (s.cash || 0), 0) + G.gone.reduce((n, s) => n + s.stack + s.cash, 0), tot);
         G.seats.forEach(s => assert(s.stack >= 0 && Number.isInteger(s.stack)));
       }
       if (mode === 'cards') { const seen = G.board.concat(...G.seats.filter(s => s.hole).map(s => s.hole)); assert.equal(new Set(seen).size, seen.length); }

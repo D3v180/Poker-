@@ -98,7 +98,7 @@
   const live = G => G.ph !== 'idle' && G.ph !== 'done';
   function dropSeat(G, i) {
     const s = G.seats[i];
-    G.gone.push({ name: s.name, kind: s.kind, buyin: s.buyin, stack: s.stack });
+    G.gone.push({ name: s.name, kind: s.kind, buyin: s.buyin, stack: s.stack, cash: s.cash || 0 });
     G.seats.splice(i, 1);
     if (G.btn >= i) G.btn--;
   }
@@ -118,6 +118,24 @@
     if (!s || !(amount > 0) || (live(G) && s.inHand)) return false;
     s.stack += amount; s.buyin += amount; s.out = false;
     return true;
+  }
+  /* Der Host gibt Chips dazu (zählt als Buy-in). Läuft die Hand noch, wird es vorgemerkt. */
+  function addChips(G, id, amount) {
+    const s = G.seats.find(x => x.id === id); amount = Math.round(+amount);
+    if (!s || !(amount > 0)) return false;
+    if (live(G) && s.inHand) { s.ci = (s.ci || 0) + amount; return 'later'; }
+    s.stack += amount; s.buyin += amount;
+    return amount;
+  }
+  /* Der Host nimmt Chips vom Tisch (Cash-out). In der Abrechnung bleiben sie dem Spieler gutgeschrieben.
+     Läuft seine Hand noch, wird es vorgemerkt und direkt danach ausgeführt. */
+  function cashout(G, id, amount) {
+    const s = G.seats.find(x => x.id === id); amount = Math.round(+amount);
+    if (!s || !(amount > 0)) return false;
+    if (live(G) && s.inHand) { s.co = (s.co || 0) + amount; return 'later'; }
+    const n = Math.min(amount, s.stack);
+    s.stack -= n; s.cash = (s.cash || 0) + n;
+    return n;
   }
   const eligible = G => G.seats.filter(s => s.stack > 0 && !s.out && !s.leaving);
   function nextIdx(G, from, ok) {
@@ -319,6 +337,7 @@
     G.rec.shown = G.seats.filter(s => s.shown).map(s => s.id);
     G.rec.end = G.seats.filter(s => s.inHand).map(s => [s.id, s.stack]);
     G.ph = 'done'; G.pending = null; G.turn = -1; G.tk++; G.runout = false;
+    for (const s of G.seats) { const { ci, co } = s; s.ci = s.co = 0; if (ci) addChips(G, s.id, ci); if (co) cashout(G, s.id, co); }
   }
 
   /* Was alle sehen dürfen. Klein gehalten: die Live-Verbindung erlaubt höchstens 4 KB. */
@@ -332,6 +351,7 @@
       s: G.seats.map(s => ({
         i: s.id, n: s.name, k: s.kind[0], s: s.stack, c: s.client || undefined, a: s.client ? (G.clients[s.client] || {}).i : undefined,
         x: s.client && !(online && online[s.client]) ? 1 : undefined,
+        t: s.total || undefined, y: s.buyin, y2: s.cash || undefined, // Einsatz in dieser Hand, Buy-in, Cash-out
         b: s.bet || undefined, f: s.folded ? 1 : undefined, z: s.allin ? 1 : undefined, p: s.inHand ? 1 : undefined,
         o: s.out ? 1 : undefined, l: s.last ? [s.last.a, s.last.n || 0] : undefined,
         hc: s.shown && s.hole ? s.hole : undefined, w: s.win || undefined, d: s.hd || undefined
@@ -360,9 +380,9 @@
 
   /* Wer zahlt wem: möglichst wenige Überweisungen. */
   function settle(G) {
-    const rows = G.seats.filter(s => s.kind !== 'bot').map(s => ({ name: s.name, buyin: s.buyin, stack: s.stack + (live(G) ? s.total : 0) }))
+    const rows = G.seats.filter(s => s.kind !== 'bot').map(s => ({ name: s.name, buyin: s.buyin, cash: s.cash || 0, stack: s.stack + (live(G) ? s.total : 0) }))
       .concat(G.gone.filter(s => s.kind !== 'bot'));
-    rows.forEach(r => r.d = r.stack - r.buyin);
+    rows.forEach(r => r.d = r.stack + (r.cash || 0) - r.buyin);
     const plus = rows.filter(r => r.d > 0).map(r => [r.name, r.d]).sort((a, b) => b[1] - a[1]);
     const minus = rows.filter(r => r.d < 0).map(r => [r.name, -r.d]).sort((a, b) => b[1] - a[1]);
     const pays = [];
@@ -375,5 +395,5 @@
     return { rows, pays, even: !plus.length && !minus.length };
   }
 
-  return { MAX_SEATS, STREET_NAME, cryptoInt, shuffled, evaluate, describe, newGame, addSeat, removeSeat, rebuy, eligible, live, startHand, legal, act, advance, award, calcPots, potTotal, pub, seatView, settle, alive, show };
+  return { MAX_SEATS, STREET_NAME, cryptoInt, shuffled, evaluate, describe, newGame, addSeat, removeSeat, rebuy, addChips, cashout, eligible, live, startHand, legal, act, advance, award, calcPots, potTotal, pub, seatView, settle, alive, show };
 });

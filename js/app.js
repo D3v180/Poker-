@@ -16,7 +16,8 @@ const ACT = { sb: 'Small Blind', bb: 'Big Blind', fold: 'Fold', check: 'Check', 
 let view = 'home', H = null, C = null, solo = null, tables = null, stopWatch = null, ui = { raise: 0, tk: -1, hide: false, picks: [] }, histId = null;
 const isHost = () => view === 'host';
 
-function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); }
+const toastEl = $('#toast');
+function toast(t) { const e = toastEl; (sheet.open ? sheet : document.body).append(e); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); }
 let lock; async function awake() { try { if (!lock || lock.released) lock = await navigator.wakeLock.request('screen'); } catch { } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (H || C)) awake(); });
 
@@ -149,7 +150,7 @@ function foot(G, P, ch) {
   else if (G.pending === 'award') h = awardBox(G);
   else if (P.turn >= 0) {
     const s = G.seats[P.turn], off = s.kind === 'human' && !(s.client && H.on[s.client]);
-    if (ch) h = `<div class="who">${esc(s.name)} ist dran</div>` + actions(P, P.turn);
+    if (ch) h = `<div class="row"><span class="who grow">${esc(s.name)} ist dran</span><span><span class="soft">Schon im Pot</span> <b class="num" style="font-size:22px">${fmt(s.total)}</b></span></div>` + actions(P, P.turn);
     else h = `<div class="row"><span class="soft grow">${G.rec.acts.slice(-3).map(a => { const p = G.rec.players.find(x => x.id === a.s); return esc(p.name) + ': ' + VERB[a.a] + (a.n ? ' ' + fmt(a.n) : ''); }).join(', ')}</span>${off ? `<span class="soft">Handy getrennt</span><button class="btn small" data-do="forP">${esc(s.name)}: ${P.L.check ? 'Check' : 'Fold'}</button>` : ''}</div>`;
     if (G.cfg.timer && !ch && s.kind !== 'bot' && H.due) h += `<div class="time"><i style="animation-duration:${G.cfg.timer}s"></i></div>`;
   } else if (G.ph === 'done') h = over
@@ -238,7 +239,7 @@ function phone() {
   const cs = C.cards && seat.p ? C.cards : null;
   put($('#pm'), ch ? '' : cs ? `<button class="mine ${seat.f ? 'gone' : ''}" data-do="peek" aria-label="Karten ${ui.hide ? 'ansehen' : 'verdecken'}">${ui.hide ? back + back : cards(cs)}</button>` : `<div class="mine">${slot + slot}</div>`);
   const strength = cs && !ui.hide && !seat.f && S.b.length >= 3 ? E.describe(E.evaluate(cs.concat(S.b))) : '';
-  put($('#pi'), `<span><span class="soft">Dein Stack</span> <span class="num">${fmt(seat.s)}</span></span>${seat.b ? `<span><span class="soft">Bet</span> <span class="num">${fmt(seat.b)}</span></span>` : ''}${strength ? `<span>${strength}</span>` : ''}`);
+  put($('#pi'), `<span><span class="soft">Dein Stack</span> <span class="num">${fmt(seat.s)}</span></span>${seat.p && seat.t ? `<span><span class="soft">Schon im Pot</span> <span class="num">${fmt(seat.t)}</span></span>` : ''}${strength ? `<span>${strength}</span>` : ''}`);
   let f = '';
   if (mine) f = (S.tm ? `<div class="time"><i data-k="${S.tk}" style="animation-duration:${S.tm | 0}s"></i></div>` : '') + actions(S, i);
   else if (seat.o) f = '<button class="btn go" data-do="out:0">Sit in</button>';
@@ -264,21 +265,23 @@ const S = {
   },
   seat(id) {
     const G = H.G, s = G.seats.find(x => x.id === id); if (!s) return; const busy = E.live(G) && s.inHand;
-    open(esc(s.name), `<p class="soft">${fmt(s.stack)} Chips, Buy-in ${fmt(s.buyin)}. ${kind(s)}.</p>
+    open(esc(s.name), `<p class="soft">${fmt(s.stack)} Chips, Buy-in ${fmt(s.buyin)}${s.cash ? `, Cash-out ${fmt(s.cash)}` : ''}, ${kind(s)}.</p>
     <form class="row" data-form="name:${id}" style="flex-wrap:nowrap"><input id="sname" maxlength="12" value="${esc(s.name)}" aria-label="Name" autocomplete="off"><button class="btn">Umbenennen</button></form>
     ${s.kind === 'bot' ? `<label class="f">Schwierigkeit${levelSel(s)}</label>` : ''}
-    ${busy ? '<p class="soft">Rebuy und Stack ändern geht, sobald die Hand vorbei ist.</p>' : `<form class="row" data-form="buy:${id}" style="flex-wrap:nowrap"><input id="sbuy" type="number" inputmode="numeric" min="1" value="${G.cfg.stack}" aria-label="Rebuy"><button class="btn">Rebuy</button></form>
-    ${G.mode === 'chips' ? `<form class="row" data-form="fix:${id}" style="flex-wrap:nowrap"><input id="sfix" type="number" inputmode="numeric" min="0" value="${s.stack}" aria-label="Stack"><button class="btn">Stack korrigieren</button></form>` : ''}`}
+    ${s.ci ? `<div class="pay"><span>${fmt(s.ci)} Chips kommen nach dieser Hand dazu.</span>${btn('unplan:ci:' + id, 'Abbrechen', 'small')}</div>` : ''}${s.co ? `<div class="pay"><span>${fmt(s.co)} Chips werden nach dieser Hand entfernt.</span>${btn('unplan:co:' + id, 'Abbrechen', 'small')}</div>` : ''}
+    <form class="row money" data-form="buy:${id}"><input id="sbuy" type="number" inputmode="numeric" min="1" value="${G.cfg.stack}" aria-label="Anzahl Chips hinzufügen"><button class="btn go">Chips hinzufügen</button></form>
+    <form class="row money" data-form="cash:${id}"><input id="scash" type="number" inputmode="numeric" min="1" placeholder="Anzahl" aria-label="Anzahl Chips entfernen"><button class="btn">Chips entfernen</button></form>
+    ${busy ? '<p class="soft">Während einer Hand wird beides vorgemerkt und direkt danach ausgeführt.</p>' : G.mode === 'chips' ? `<form class="row money" data-form="fix:${id}"><input id="sfix" type="number" inputmode="numeric" min="0" value="${s.stack}" aria-label="Stack"><button class="btn">Stack korrigieren</button></form>` : ''}
     <div class="row">${btn('sitout:' + id, s.out ? 'Sit in' : 'Sit out', 'grow')}${s.client ? `<button class="btn grow" data-do="unpair:${id}">Handy trennen</button>` : ''}${sure('kick:' + id, 'Vom Tisch nehmen')}</div>`);
   },
   settle() {
-    const G = H.G, r = E.settle(G), v = G.cfg.value > 0 ? G.cfg.value / G.cfg.stack : 0, eur = n => (n * v).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }), am = n => v ? eur(n) : fmt(n) + ' Chips';
-    open('Abrechnung', `${r.rows.length ? `<div class="scroll"><table><thead><tr><th>Name</th><th>Buy-in</th><th>Stack</th><th>Ergebnis</th></tr></thead><tbody>${r.rows.sort((a, b) => b.d - a.d).map(x => `<tr><td>${esc(x.name)}</td><td>${fmt(x.buyin)}</td><td>${fmt(x.stack)}</td><td>${x.d > 0 ? '+' : ''}${v ? eur(x.d) : fmt(x.d)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="soft">Noch keine Spieler.</p>'}
+    const G = H.G, r = E.settle(G), co = r.rows.some(x => x.cash), v = G.cfg.value > 0 ? G.cfg.value / G.cfg.stack : 0, eur = n => (n * v).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }), am = n => v ? eur(n) : fmt(n) + ' Chips';
+    open('Abrechnung', `${r.rows.length ? `<div class="scroll"><table><thead><tr><th>Name</th><th>Buy-in</th>${co ? '<th>Cash-out</th>' : ''}<th>Stack</th><th>Ergebnis</th></tr></thead><tbody>${r.rows.sort((a, b) => b.d - a.d).map(x => `<tr><td>${esc(x.name)}</td><td>${fmt(x.buyin)}</td>${co ? `<td>${fmt(x.cash)}</td>` : ''}<td>${fmt(x.stack)}</td><td>${x.d > 0 ? '+' : ''}${v ? eur(x.d) : fmt(x.d)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="soft">Noch keine Spieler.</p>'}
     ${r.pays.length ? `<h3>Ausgleich</h3><div class="list">${r.pays.map(p => `<div class="pay"><span>${esc(p.from)} an ${esc(p.to)}</span><b class="num" style="font-size:22px">${am(p.n)}</b></div>`).join('')}</div>` : ''}
     ${r.even ? '' : '<p class="soft">Bots oder Korrekturen haben Chips gewonnen oder verloren, deshalb geht die Rechnung unter euch nicht ganz auf.</p>'}
     ${G.ended ? btn('home', 'Zum Start', 'go') : sure('finish', 'Abend beenden')}`);
   },
-  pmenu() { const s = C.S.s.find(x => x.c === C.net.cid); open('Menü', `<div class="list">${s ? btn('out:' + (s.o ? 0 : 1), s.o ? 'Sit in' : 'Sit out') + sure('leave', 'Tisch verlassen') : ''}${btn('home', 'Zum Start')}</div><p class="soft">Tippe auf deine Karten, um sie zu verdecken.${C.via && C.via.length ? ` Verbindung: ${C.via.includes(0) ? 'direkt' : 'über Vermittlungsserver'}.` : ''}</p>`); },
+  pmenu() { const s = C.S.s.find(x => x.c === C.net.cid); open('Menü', `<div class="list">${s ? btn('out:' + (s.o ? 0 : 1), s.o ? 'Sit in' : 'Sit out') + sure('leave', 'Tisch verlassen') : ''}${btn('home', 'Zum Start')}</div>${s ? `<p>Buy-in bisher ${fmt(s.y)}${s.y2 ? `, Cash-out ${fmt(s.y2)}` : ''}</p>` : ''}<p class="soft">Tippe auf deine Karten, um sie zu verdecken.${C.via && C.via.length ? ` Verbindung: ${C.via.includes(0) ? 'direkt' : 'über Vermittlungsserver'}.` : ''}</p>`); },
   solomenu() { const b = H.G.seats.filter(s => s.kind === 'bot'); open('Üben', `<div class="people">${b.map(s => `<div class="person"><div class="grow"><strong>${esc(s.name)}</strong></div>${levelSel(s)}</div>`).join('')}</div>${btn('hist', 'Hände ansehen')}${btn('home', 'Beenden')}`); }
 };
 
@@ -338,6 +341,7 @@ const DO = {
   hist() { open('Hände', '<div class="list" id="hl2"></div>'); handList(H.G.id, $('#hl2')); },
   sitout(id) { H.edit(G => { const s = G.seats.find(x => x.id === id); s.out = !s.out; }); S.seat(id); },
   unpair(id) { H.edit(G => { G.seats.find(x => x.id === id).client = null; }); S.seat(id); toast('Der Platz kann mit einem anderen Handy übernommen werden.'); },
+  unplan(k, id) { H.edit(G => { G.seats.find(x => x.id === id)[k] = 0; }); S.seat(id); },
   finish() { H.edit(G => { G.ended = true; }); S.settle(); },
   forP() { H.act(H.G.turn >= 0 && E.legal(H.G, H.G.turn).check ? 'check' : 'fold'); },
   pick(k, id) { const p = ui.picks[k], on = p.includes(id); ui.picks[k] = on ? p.filter(x => x !== id) : p.concat(id);
@@ -360,7 +364,17 @@ const FORM = {
   },
   addplayer() { const e = $('dialog[open] #pname') || $('#pname'), n = e.value.trim(); if (!n) return; if (H.G.seats.length >= E.MAX_SEATS) return toast('Alle neun Plätze sind besetzt.'); H.addPlayer(n); if (sheet.open) S.players(); const f = $('dialog[open] #pname') || $('#pname'); f.value = ''; f.focus(); },
   name(id) { const n = $('#sname').value; H.edit(G => { const s = G.seats.find(x => x.id === id); const o = s.name; s.name = ''; s.name = n.trim() ? H.uniq(n) : o; }); S.seat(id); },
-  buy(id) { const n = Math.round(+$('#sbuy').value); H.edit(G => { if (!E.rebuy(G, id, n)) toast('Das geht gerade nicht.'); }); S.seat(id); },
+  cash(id) {
+    const n = Math.round(+$('#scash').value), s = H.G.seats.find(x => x.id === id); if (!s) return;
+    if (!(n > 0)) { $('#scash').focus(); return toast('Wie viele Chips?'); }
+    const busy = E.live(H.G) && s.inHand;
+    if (!busy && n > s.stack) return toast(`${s.name} hat nur ${fmt(s.stack)} Chips.`);
+    H.edit(G => E.cashout(G, id, n)); S.seat(id); toast(busy ? 'Vorgemerkt, wird nach dieser Hand entfernt.' : `${fmt(n)} Chips entfernt.`);
+  },
+  buy(id) {
+    const n = Math.round(+$('#sbuy').value); if (!(n > 0)) { $('#sbuy').focus(); return toast('Wie viele Chips?'); }
+    let r; H.edit(G => { r = E.addChips(G, id, n); }); S.seat(id); toast(r === 'later' ? 'Vorgemerkt, kommt nach dieser Hand dazu.' : `${fmt(n)} Chips hinzugefügt.`);
+  },
   fix(id) { const n = Math.round(+$('#sfix').value); if (n >= 0) H.edit(G => { if (!E.live(G) || !G.seats.find(x => x.id === id).inHand) G.seats.find(x => x.id === id).stack = n; }); S.seat(id); }
 };
 document.addEventListener('click', e => {

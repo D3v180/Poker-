@@ -9,13 +9,13 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   await new Promise(r => srv.listen(0, r)); const url = `http://localhost:${srv.address().port}/index.html`;
   const br = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] }), errs = [];
-  let ps, pport = 0, relayed = 0, seenTxt = '';
+  let ps, pport = 0, relayed = 0; const leaks = [];
   if (which === 'peer' || which === 'relay') { const { PeerServer } = require('peer'); pport = 9400 + process.pid % 400; ps = PeerServer({ host: '0.0.0.0', port: pport, path: '/' }); }
   let rport = 0;
   if (which === 'peer' || which === 'relay') { // eigener MQTT-Vermittler
     const broker = require('aedes')(), ws = require('ws'), hs = http.createServer(); await new Promise(r => hs.listen(0, '0.0.0.0', r)); rport = hs.address().port;
     new ws.WebSocketServer({ server: hs, handleProtocols: () => 'mqtt' }).on('connection', c => broker.handle(ws.createWebSocketStream(c)));
-    broker.on('publish', p => { relayed += p.payload.length; seenTxt += p.payload.toString().slice(0, 300); });
+    broker.on('publish', p => { relayed += p.payload.length; if (p.topic.startsWith('pokerrunde/')) { const o = JSON.parse(p.payload); if (!Object.entries(o).every(([k, v]) => k === 'hi' && v === 1 || 'kp'.includes(k) && /^[\w+/]{87}=$/.test(v) || k === 'd' && /^[\w+/]{16}\.[\w+/]+=*$/.test(v))) leaks.push(o); } });
   }
   /* Nachbau von claude.use('room'): Präsenz aller Seiten läuft über diesen Prozess. */
   const pres = new Map(); let wire = '', big = 0;
@@ -68,7 +68,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const g = await G(h); if (g.hand < 5) { await shot(h, 'x-host'); await shot(A, 'x-anna'); await shot(B, 'x-ben'); console.log(JSON.stringify({ g, a: await A.evaluate(() => ({ st: POKER.C.st, q: POKER.C.q, tk: POKER.C.S.tk, turn: POKER.C.S.turn })), h: await h.evaluate(() => ({ tk: POKER.H.G.tk, on: POKER.H.on, cl: POKER.H.G.clients, due: POKER.H.due, now: Date.now() })) })); } assert(g.hand >= 5, 'nur Hand ' + g.hand); assert.equal(seen.size, 2);
     await h.click('[data-do=menu]'); await h.click('dialog [data-do=hist]'); await h.click('summary >> nth=0'); await wait(200); await shot(h, '7-verlauf'); await h.click('[data-do=close]');
     await h.click('[data-do=menu]'); await h.click('dialog [data-do=settle]'); await shot(h, '8-abrechnung');
-    if (which === 'relay') { const via = async p => p.evaluate(() => POKER.C.via.join()); assert.equal(await via(B), '1'); assert(!/Anna|Ben|stack/.test(seenTxt)); console.log('Wege: Anna', await via(A), '/ Ben', await via(B), '; vermittelt', Math.round(relayed / 1024), 'KB, alles verschlüsselt'); }
+    if (which === 'relay') { const via = async p => p.evaluate(() => POKER.C.via.join()); assert.equal(await via(B), '1'); assert.deepEqual(leaks, [], 'Unverschlüsseltes beim Vermittler'); assert(relayed > 0); console.log('Wege: Anna', await via(A), '/ Ben', await via(B), '; vermittelt', Math.round(relayed / 1024), 'KB, alles verschlüsselt'); }
     if (which === 'room') { assert(!/"hole"|"deck"/.test(wire)); console.log('größte Präsenz', big, 'Byte; gesichert:', (await h.evaluate(() => Object.keys(__docs))).join(' ')); }
   } else if (which === 'chips') {
     const h = await page({ viewport: { width: 820, height: 1180 } }, 'ipad'); await h.click('text=Chip Bank');
