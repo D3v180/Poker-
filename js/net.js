@@ -1,7 +1,9 @@
 /* Verbindung zwischen Host-iPad und Handys. Zwei Wege mit derselben Schnittstelle:
    - "room": die Seite läuft auf claude.ai. Alle sehen dieselben Nachrichten, deshalb sind die
      verdeckten Karten Ende-zu-Ende verschlüsselt (ECDH + AES-GCM) und nur auf dem eigenen Handy lesbar.
-   - "peer": die Seite liegt auf eigenem Webspace. Geräte reden direkt miteinander (WebRTC).
+   - eigener Webspace: "peer" (Geräte reden direkt miteinander, WebRTC) und "relay" (über einen
+     Vermittlungsserver, MQTT über WebSocket) laufen gleichzeitig. Safari auf iPhone und iPad findet andere
+     Geräte oft nicht direkt; dann trägt "relay" das Spiel. Dort ist alles Ende-zu-Ende verschlüsselt.
    Host ruft publish(state, {cid: karten}); Handys schicken ihre Warteschlange q, bis der Host sie quittiert. */
 (function () {
   const ON_CLAUDE = !!(window.claude && window.claude.use);
@@ -9,7 +11,8 @@
   const rnd = n => { const A = 'abcdefghijkmnpqrstuvwxyz23456789', a = crypto.getRandomValues(new Uint8Array(n)); return [...a].map(x => A[x & 31]).join(''); };
   const EC = { name: 'ECDH', namedCurve: 'P-256' };
 
-  async function keys() {
+  let keyP; const keys = () => keyP || (keyP = loadKeys());
+  async function loadKeys() {
     let k = Store.get('keys');
     if (!k) {
       const p = await crypto.subtle.generateKey(EC, true, ['deriveKey']);
@@ -127,7 +130,7 @@
     };
   }
   async function peerClient(code, C) {
-    let me = Store.get('peerid'); if (!me) Store.set('peerid', me = { cid: rnd(10), sec: rnd(24) });
+    const me = ident();
     try { await lib(); } catch { C.status('off'); return null; }
     let peer, conn, closed = false, t = 0, last = { n: '', q: [] }, retry;
     const hello = () => { if (conn && conn.open) conn.send(Object.assign({ cid: me.cid, sec: me.sec }, last)); };
@@ -147,12 +150,114 @@
     start();
     const beat = setInterval(() => {
       if (conn && conn.open) conn.send({ ping: 1 });
-      if (Date.now() - t > 10000) { C.status('lost'); t = Date.now(); start(); }
+      if (Date.now() - t > (conn && conn.open ? 10000 : 25000)) { C.status('lost'); t = Date.now(); start(); } // Aufbau darf auf iOS dauern
     }, 3500);
     const wake = () => { if (!document.hidden && Date.now() - t > 5000) { C.status('lost'); start(); } };
     document.addEventListener('visibilitychange', wake);
     return { cid: me.cid, push(o) { last = o; hello(); }, close() { closed = true; clearInterval(beat); clearTimeout(retry); document.removeEventListener('visibilitychange', wake); peer && peer.destroy(); } };
   }
+
+  /* ---------- Vermittlungsserver: kleiner MQTT-3.1.1-Client ---------- */
+  const RELAYS = window.POKER_RELAYS || ['wss://public:public@public.cloud.shiftr.io', 'wss://broker.emqx.io:8084/mqtt'];
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const ident = () => { let me = Store.get('peerid'); if (!me) Store.set('peerid', me = { cid: rnd(10), sec: rnd(24) }); return me; };
+  function mqtt(url, topics, onMsg, onUp) {
+    const [, user, pass] = /^wss?:\/\/([^:@/]+):([^@/]+)@/.exec(url) || []; url = url.replace(/\/\/[^@/]+@/, '//');
+    let ws, up = false, closed = false, seen = 0, fails = 0, timer, buf = new Uint8Array(0);
+    const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+    const packet = (type, body) => { let n = body.length; const len = []; do { let b = n & 127; n >>= 7; if (n) b |= 128; len.push(b); } while (n); return Uint8Array.from([type, ...len, ...body]); };
+    const set = v => { if (v !== up) { up = v; onUp(v); } };
+    function open() {
+      if (closed) return; clearTimeout(timer); buf = new Uint8Array(0); seen = Date.now();
+      let w; try { w = ws = new WebSocket(url, 'mqtt'); } catch { timer = setTimeout(open, 15000); return; }
+      w.binaryType = 'arraybuffer';
+      w.onopen = () => w.send(packet(0x10, [...str('MQTT'), 4, user ? 0xC2 : 2, 0, 40, ...str('pkr' + rnd(16)), ...(user ? [...str(user), ...str(pass)] : [])]));
+      w.onmessage = e => { if (w !== ws) return; seen = Date.now(); const a = new Uint8Array(e.data), b = new Uint8Array(buf.length + a.length); b.set(buf); b.set(a, buf.length); buf = b; read(); };
+      w.onclose = () => { if (w !== ws || closed) return; set(false); timer = setTimeout(open, Math.min(15000, 800 * 2 ** fails++)); };
+    }
+    function read() {
+      for (;;) {
+        let n = 0, i = 1, m = 0; if (buf.length < 2) return;
+        for (; ;) { if (i >= buf.length) return; const b = buf[i++]; n |= (b & 127) << m; m += 7; if (!(b & 128)) break; if (m > 21) { ws.close(); return; } }
+        if (n > 65536) { ws.close(); return; }
+        if (buf.length < i + n) return;
+        const type = buf[0] >> 4, d = buf.slice(i, i + n); buf = buf.slice(i + n);
+        if (type === 2) { if (d[1]) { ws.close(); return; } ws.send(packet(0x82, [0, 1, ...topics.flatMap(t => [...str(t), 0])])); }
+        else if (type === 9) { fails = 0; set(true); }
+        else if (type === 3) { const l = d[0] << 8 | d[1]; try { onMsg(dec.decode(d.slice(2, 2 + l)), JSON.parse(dec.decode(d.slice(2 + l)))); } catch { } }
+      }
+    }
+    const beat = setInterval(() => { if (closed) return; if (up && ws.readyState === 1) ws.send(packet(0xC0, [])); if (Date.now() - seen > 25000) kick(); }, 9000);
+    const kick = () => { const o = ws; ws = null; try { o && o.close(); } catch { } set(false); open(); };
+    const wake = () => { if (!document.hidden && Date.now() - seen > 6000) kick(); };
+    document.addEventListener('visibilitychange', wake); open();
+    return {
+      send(topic, o) { if (up && ws && ws.readyState === 1) ws.send(packet(0x30, [...str(topic), ...enc.encode(JSON.stringify(o))])); },
+      close() { closed = true; clearInterval(beat); clearTimeout(timer); document.removeEventListener('visibilitychange', wake); try { ws && ws.close(); } catch { } }
+    };
+  }
+  const base = code => 'pokerrunde/v1/' + code.toUpperCase();
+  const seal = async (key, o) => { const iv = crypto.getRandomValues(new Uint8Array(12)); return b64(iv) + '.' + b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(o)))); };
+  const unseal = async (key, x) => { const [iv, d] = x.split('.'); return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(iv) }, key, un64(d)))); };
+
+  const relayHost = url => async (code, H) => {
+    if (!crypto.subtle) { H.status('off'); return null; }
+    const K = await keys(), T = base(code), known = new Map(), sec = {}; let last = null;
+    const online = () => { const on = {}, now = Date.now(); for (const [c, x] of known) if (now - x.t > 13000) known.delete(c); else on[c] = 1; H.online(on); };
+    const push = async (cid, x) => { const l = last; if (l) link.send(T + '/c/' + cid, { d: await seal(x.key, { s: l.s, c: l.priv[cid] || null }) }); };
+    const link = mqtt(url, [T + '/h'], async (t, m) => {
+      if (m.hi) { link.send(T + '/k', { k: K.pub }); return; }
+      if (typeof m.p !== 'string' || m.p.length > 100 || typeof m.d !== 'string') return;
+      try {
+        const key = sec[m.p] = sec[m.p] || await shared(K.priv, m.p), o = await unseal(key, m.d);
+        if (typeof o.cid !== 'string' || !/^\w{6,12}$/.test(o.cid) || typeof o.sec !== 'string' || !H.auth(o.cid, o.sec)) return;
+        const x = { t: Date.now(), key }, fresh = !known.has(o.cid); known.set(o.cid, x); if (fresh) online();
+        H.recv(o.cid, text(o.n, 40), o.q);
+        if (last && o.v === last.s.v) link.send(T + '/c/' + o.cid, { d: await seal(key, { ok: 1 }) }); else push(o.cid, x);
+      } catch { }
+    }, up => { H.status(up ? 'on' : 'wait'); if (up) link.send(T + '/k', { k: K.pub }); });
+    const iv = setInterval(online, 4000);
+    return { publish(s, priv) { last = { s, priv }; for (const [cid, x] of known) push(cid, x); }, close() { clearInterval(iv); link.close(); } };
+  };
+  const relayClient = url => async (code, C) => {
+    if (!crypto.subtle) { C.status('off'); return null; }
+    const me = ident(), K = await keys(), T = base(code); let key = null, hostPub = '', t = 0, v = 0, last = { n: '', q: [] }, tries = 0;
+    const hello = async () => { if (key) { const k = key; link.send(T + '/h', { p: K.pub, d: await seal(k, Object.assign({ cid: me.cid, sec: me.sec, v }, last)) }); } };
+    const link = mqtt(url, [T + '/k', T + '/c/' + me.cid], async (topic, m) => {
+      try {
+        if (typeof m.k === 'string') { if (m.k !== hostPub || !key) { key = await shared(K.priv, m.k); hostPub = m.k; v = 0; } t = Date.now(); hello(); return; }
+        if (!key || typeof m.d !== 'string') return;
+        const o = await unseal(key, m.d); t = Date.now(); tries = 0; C.status('on');
+        if (o.s) { v = o.s.v; C.state(o.s, o.c); }
+      } catch { }
+    }, up => { if (up) { tries = 0; link.send(T + '/h', { hi: 1 }); } else C.status('lost'); });
+    const beat = setInterval(() => {
+      if (key && Date.now() - t > 13000) { key = null; C.status('lost'); }
+      if (key) hello(); else { link.send(T + '/h', { hi: 1 }); if (++tries > 2) C.status('nohost'); }
+    }, 3500);
+    return { cid: me.cid, push(o) { last = o; hello(); }, close() { clearInterval(beat); link.close(); } };
+  };
+
+  /* Mehrere Wege gleichzeitig: jeder darf ausfallen, solange einer trägt. Doppelte Züge erkennt der Host an ihrer Nummer. */
+  const allHosts = list => async (code, H) => {
+    const st = list.map(() => 'wait'), on = list.map(() => ({})), nets = []; let closed = false, last = null, ver = 0;
+    list.forEach((open, i) => open(code, {
+      status: s => { st[i] = s; H.status(st.includes('on') ? 'on' : st.every(x => x === 'off') ? 'off' : 'wait'); },
+      auth: H.auth, recv: H.recv, online: o => { on[i] = o; H.online(Object.assign({}, ...on)); }
+    }).then(n => { if (!n) return; if (closed) n.close(); else { nets[i] = n; if (last) n.publish(last.s, last.priv); } }).catch(() => { }));
+    return {
+      publish(s, priv) { s.v = ver = Math.max(Date.now(), ver + 1); last = { s, priv }; nets.forEach(n => n.publish(s, priv)); },
+      close() { closed = true; nets.forEach(n => n.close()); }
+    };
+  };
+  const allClients = list => async (code, C) => {
+    const st = list.map(() => 'connecting'), nets = []; let closed = false, last = null, v = 0;
+    list.forEach((open, i) => open(code, {
+      status: s => { if (closed) return; st[i] = s; C.status(st.includes('on') ? 'on' : st.every(x => x === 'off') ? 'off' : st.includes('nohost') && !st.includes('connecting') ? 'nohost' : 'lost', st.map((x, k) => x === 'on' ? k : -1).filter(k => k >= 0)); },
+      state: (s, c) => { if (closed || !(s.v >= v)) return; v = s.v; C.state(s, c); }
+    }).then(n => { if (!n) return; if (closed) n.close(); else { nets[i] = n; if (last) n.push(last); } }).catch(() => { }));
+    return { cid: ident().cid, push(o) { last = o; nets.forEach(n => n.push(o)); }, close() { closed = true; nets.forEach(n => n.close()); } };
+  };
 
   /* Host und Spieler im selben Fenster (Üben gegen Bots). */
   function loop() {
@@ -168,5 +273,5 @@
     const R = await room(); if (!R) { fn(null); return () => { }; }
     return R.onPeers(({ peers }) => fn(peers.filter(p => p.presence.k === 'host' && p.presence.s && !p.presence.s.end).map(p => ({ code: String(p.presence.t), m: p.presence.s.m, n: (p.presence.s.s || []).length }))), () => fn(null));
   }
-  window.Net = { ON_CLAUDE, host: ON_CLAUDE ? roomHost : peerHost, client: ON_CLAUDE ? roomClient : peerClient, loop, watchTables };
+  window.Net = { ON_CLAUDE, host: ON_CLAUDE ? roomHost : allHosts([peerHost, ...RELAYS.map(relayHost)]), client: ON_CLAUDE ? roomClient : allClients([peerClient, ...RELAYS.map(relayClient)]), loop, watchTables };
 })();

@@ -192,7 +192,7 @@ function client(code, name, transport) {
   me.send = m => { m.i = Math.max(Date.now(), (me.lastI || 0) + 1); me.lastI = m.i; me.q = me.q.concat(m).slice(-6); me.push(); };
   me.push = () => { Store.set('q.' + code, me.q); if (me.net) me.net.push({ n: me.name, q: me.q }); };
   const cb = {
-    status: s => { if (C !== me) return; me.st = s; render(); },
+    status: (s, via) => { if (C !== me) return; me.st = s; me.via = via; render(); },
     state: (s, c) => {
       if (C !== me || !s || !Array.isArray(s.s)) return;
       me.S = s; me.cards = Array.isArray(c) ? c : null; const seat = s.s.find(x => x.c === me.net.cid);
@@ -209,7 +209,7 @@ function phone() {
   const S = C.S, st = C.st, seat = S && C.net ? S.s.find(x => x.c === C.net.cid) : null;
   const wait = (t, sub, btn = '') => { app.querySelector('.phone') && (app._h = null); put(app, `<div class="wait"><h1>${t}</h1><p class="soft" style="max-width:34ch">${sub}</p>${btn}<button class="btn ghost" data-do="home">Zurück</button></div>`); };
   if (!S) {
-    if (st === 'off') return wait('Keine Verbindung', Net.ON_CLAUDE ? 'Melde dich bei Claude an und öffne die Seite über die Einladung. Ohne Anmeldung kann das Handy nicht beitreten.' : 'Prüfe das WLAN und lade die Seite neu.');
+    if (st === 'off') return wait('Keine Verbindung', Net.ON_CLAUDE ? 'Melde dich bei Claude an und öffne die Seite über die Einladung. Ohne Anmeldung kann das Handy nicht beitreten.' : 'Prüfe die Internetverbindung und lade die Seite neu.');
     if (st === 'nohost') return wait('Tisch ' + esc(C.code) + ' nicht gefunden', 'Stimmt der Code und ist der Tisch auf dem iPad geöffnet? Die Suche läuft weiter.');
     return wait('Tisch ' + esc(C.code), 'Verbinde mit dem Host.');
   }
@@ -278,7 +278,7 @@ const S = {
     ${r.even ? '' : '<p class="soft">Bots oder Korrekturen haben Chips gewonnen oder verloren, deshalb geht die Rechnung unter euch nicht ganz auf.</p>'}
     ${G.ended ? btn('home', 'Zum Start', 'go') : sure('finish', 'Abend beenden')}`);
   },
-  pmenu() { const s = C.S.s.find(x => x.c === C.net.cid); open('Menü', `<div class="list">${s ? btn('out:' + (s.o ? 0 : 1), s.o ? 'Sit in' : 'Sit out') + sure('leave', 'Tisch verlassen') : ''}${btn('home', 'Zum Start')}</div><p class="soft">Tippe auf deine Karten, um sie zu verdecken.</p>`); },
+  pmenu() { const s = C.S.s.find(x => x.c === C.net.cid); open('Menü', `<div class="list">${s ? btn('out:' + (s.o ? 0 : 1), s.o ? 'Sit in' : 'Sit out') + sure('leave', 'Tisch verlassen') : ''}${btn('home', 'Zum Start')}</div><p class="soft">Tippe auf deine Karten, um sie zu verdecken.${C.via && C.via.length ? ` Verbindung: ${C.via.includes(0) ? 'direkt' : 'über Vermittlungsserver'}.` : ''}</p>`); },
   solomenu() { const b = H.G.seats.filter(s => s.kind === 'bot'); open('Üben', `<div class="people">${b.map(s => `<div class="person"><div class="grow"><strong>${esc(s.name)}</strong></div>${levelSel(s)}</div>`).join('')}</div>${btn('hist', 'Hände ansehen')}${btn('home', 'Beenden')}`); }
 };
 

@@ -9,7 +9,12 @@ Texas Hold'em für eine private Runde. Reines HTML, CSS und JavaScript, kein Bui
 
 Den Ordner (ohne `test/`) auf einen beliebigen Webspace mit **https** legen, z. B. GitHub Pages, Netlify oder Cloudflare Pages. Alle Geräte öffnen dieselbe Adresse, das iPad zeigt den QR-Code.
 
-Die Geräte verbinden sich dann direkt per WebRTC. Nur zum Kennenlernen nutzen sie den kostenlosen öffentlichen Vermittlungsserver von PeerJS (`0.peerjs.com`); Internet ist also nötig. Einen eigenen Server stellt man vor den Skripten in `index.html` ein: `window.POKER_PEER = { host: '…', port: 443, path: '/', secure: true }`.
+Die Geräte verbinden sich auf zwei Wegen gleichzeitig, der erste funktionierende trägt das Spiel:
+
+1. **Direkt (WebRTC).** Zum Kennenlernen dient der öffentliche Server von PeerJS (`0.peerjs.com`).
+2. **Über einen Vermittlungsserver (MQTT über WebSocket).** Nötig, wenn Safari auf iPhone oder iPad die anderen Geräte nicht direkt findet. Voreingestellt sind die kostenlosen öffentlichen Server von shiftr.io und EMQX, ohne Verfügbarkeitsgarantie. Karten, Namen und Züge sind Ende-zu-Ende verschlüsselt (ECDH, AES-GCM).
+
+Internet ist also nötig. Eigene Server stellt man vor den Skripten in `index.html` ein: `window.POKER_PEER = { host: '…', port: 443, path: '/', secure: true }` und `window.POKER_RELAYS = ['wss://name:passwort@…']`.
 
 ## Aufbau
 
@@ -18,10 +23,10 @@ Die Geräte verbinden sich dann direkt per WebRTC. Nur zum Kennenlernen nutzen s
 | `js/engine.js` | Regeln, Pots, Handbewertung, Abrechnung |
 | `js/bots.js` | Bots, sehen nur eigene und offene Karten |
 | `js/host.js` | Spielleitung auf dem iPad |
-| `js/net.js` | Verbindung (claude.ai oder WebRTC) |
+| `js/net.js` | Verbindung (claude.ai, WebRTC, Vermittlungsserver) |
 | `js/store.js` | Speichern von Spielen und Händen |
 | `js/app.js` | Oberfläche |
 
 ## Tests
 
-`node test/engine.test.js`, `node test/bots.sim.js 4000`, `node test/e2e.js peer|room|chips|solo` (braucht `playwright` und `peer`).
+`node test/engine.test.js`, `node test/bots.sim.js 4000`, `node test/e2e.js peer|relay|room|chips|solo` (braucht `playwright`, `peer`, `aedes` und `ws`).

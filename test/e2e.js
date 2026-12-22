@@ -1,5 +1,6 @@
 /* Spielt die App im Browser durch: Direktverbindung, claude.ai-Verbindung (nachgebaut), Chip-Bank, Üben.
-   Aufruf: node test/e2e.js [peer|room|chips|solo] ; braucht playwright, für "peer" auch das Paket "peer". */
+   Aufruf: node test/e2e.js [peer|relay|room|chips|solo] ; braucht playwright, für "peer"/"relay" auch die Pakete "peer", "aedes" und "ws".
+   "relay": Bens Handy kann kein WebRTC (wie ein iPhone, das den Host nicht direkt findet). */
 const { chromium, devices } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const root = path.join(__dirname, '..'), out = process.env.SHOTS || '/tmp', which = process.argv[2] || 'peer';
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -8,14 +9,21 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   await new Promise(r => srv.listen(0, r)); const url = `http://localhost:${srv.address().port}/index.html`;
   const br = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] }), errs = [];
-  let ps, pport = 0;
-  if (which === 'peer') { const { PeerServer } = require('peer'); pport = 9400 + process.pid % 400; ps = PeerServer({ host: '0.0.0.0', port: pport, path: '/' }); }
+  let ps, pport = 0, relayed = 0, seenTxt = '';
+  if (which === 'peer' || which === 'relay') { const { PeerServer } = require('peer'); pport = 9400 + process.pid % 400; ps = PeerServer({ host: '0.0.0.0', port: pport, path: '/' }); }
+  let rport = 0;
+  if (which === 'peer' || which === 'relay') { // eigener MQTT-Vermittler
+    const broker = require('aedes')(), ws = require('ws'), hs = http.createServer(); await new Promise(r => hs.listen(0, '0.0.0.0', r)); rport = hs.address().port;
+    new ws.WebSocketServer({ server: hs, handleProtocols: () => 'mqtt' }).on('connection', c => broker.handle(ws.createWebSocketStream(c)));
+    broker.on('publish', p => { relayed += p.payload.length; seenTxt += p.payload.toString().slice(0, 300); });
+  }
   /* Nachbau von claude.use('room'): Präsenz aller Seiten läuft über diesen Prozess. */
   const pres = new Map(); let wire = '', big = 0;
   const cast = () => { const l = [...pres].map(([peer, x]) => ({ peer, by: x.by, presence: x.p, updatedAt: x.t })); wire += JSON.stringify(l); for (const [, x] of pres) x.page.evaluate(l => window.__peers && window.__peers(l), l).catch(() => { }); };
   async function page(opt, who) {
     const cx = await br.newContext(Object.assign({ locale: 'de-DE' }, opt)), p = await cx.newPage(); p.who = who;
     p.on('pageerror', e => errs.push(who + ': ' + e.message)); p.on('console', m => m.type() === 'error' && !/ERR_|Failed to load/.test(m.text()) && errs.push(who + ': ' + m.text()));
+    await p.addInitScript(([r, no]) => { window.POKER_RELAYS = r ? ['ws://localhost:' + r] : []; if (no) { delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection; } }, [which === 'relay' ? rport : 0, which === 'relay' && who === 'Ben']);
     await p.addInitScript(c => { window.POKER_PEER = c; window.POKER_SPEED = 4; }, { host: 'localhost', port: pport, path: '/', config: { iceServers: [] } });
     if (which === 'room') {
       await p.exposeFunction('__set', patch => { const x = pres.get(who) || { p: {}, by: 'u-' + who, page: p }; x.p = { ...x.p }; for (const k in patch) patch[k] === null ? delete x.p[k] : x.p[k] = patch[k]; x.t = Date.now(); big = Math.max(big, Buffer.byteLength(JSON.stringify(x.p))); assert(big < 4096, 'Präsenz über 4 KB'); pres.set(who, x); cast(); });
@@ -32,7 +40,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const ipad = { viewport: { width: 1180, height: 820 } }, ph = devices['iPhone 13'];
   const shot = (p, n) => p.screenshot({ path: `${out}/${which}-${n}.png` });
   const G = p => p.evaluate(() => { const g = POKER.H.G; return { ph: g.ph, hand: g.hand, turn: g.turn, pend: g.pending, sum: g.seats.reduce((n, s) => n + s.stack, 0) + Engine.potTotal(g), buy: g.seats.reduce((n, s) => n + s.buyin, 0), names: g.seats.map(s => s.name), holes: g.seats.map(s => s.hole) }; });
-  if (which === 'peer' || which === 'room') {
+  if (which !== 'chips' && which !== 'solo') {
     const h = await page(ipad, 'ipad'); await wait(500); await shot(h, '1-start'); await h.click('text=Card Table');
     await h.waitForSelector('.link.on', { timeout: 15000 }); const code = await h.textContent('.bigcode');
     const A = await page(ph, 'Anna'), B = await page(ph, 'Ben');
@@ -60,6 +68,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const g = await G(h); if (g.hand < 5) { await shot(h, 'x-host'); await shot(A, 'x-anna'); await shot(B, 'x-ben'); console.log(JSON.stringify({ g, a: await A.evaluate(() => ({ st: POKER.C.st, q: POKER.C.q, tk: POKER.C.S.tk, turn: POKER.C.S.turn })), h: await h.evaluate(() => ({ tk: POKER.H.G.tk, on: POKER.H.on, cl: POKER.H.G.clients, due: POKER.H.due, now: Date.now() })) })); } assert(g.hand >= 5, 'nur Hand ' + g.hand); assert.equal(seen.size, 2);
     await h.click('[data-do=menu]'); await h.click('dialog [data-do=hist]'); await h.click('summary >> nth=0'); await wait(200); await shot(h, '7-verlauf'); await h.click('[data-do=close]');
     await h.click('[data-do=menu]'); await h.click('dialog [data-do=settle]'); await shot(h, '8-abrechnung');
+    if (which === 'relay') { const via = async p => p.evaluate(() => POKER.C.via.join()); assert.equal(await via(B), '1'); assert(!/Anna|Ben|stack/.test(seenTxt)); console.log('Wege: Anna', await via(A), '/ Ben', await via(B), '; vermittelt', Math.round(relayed / 1024), 'KB, alles verschlüsselt'); }
     if (which === 'room') { assert(!/"hole"|"deck"/.test(wire)); console.log('größte Präsenz', big, 'Byte; gesichert:', (await h.evaluate(() => Object.keys(__docs))).join(' ')); }
   } else if (which === 'chips') {
     const h = await page({ viewport: { width: 820, height: 1180 } }, 'ipad'); await h.click('text=Chip Bank');
