@@ -29,13 +29,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && (H
 
 /* ================= Start ================= */
 function go(v) { view = v; app._h = null; if (sheet.open) sheet.close(); render(); }
-function pile(x, y, n, d) { return `<div class="pile" style="left:${x}%;top:${y}%">${Array.from({ length: n }, (_, i) => `<span class="chip ${d ? 'd' : ''}" style="top:${-i * .13}em"></span>`).join('')}</div>`; }
 function home() {
   if (!stopWatch && Net.ON_CLAUDE) { stopWatch = () => { }; Net.watchTables(l => { tables = l; if (view === 'home') home(); }).then(f => stopWatch = f); }
   const last = Store.get('sessions', []).find(s => !s.ended && !s.solo && Store.get('g.' + s.id)), name = Store.get('name', '');
   if (!app.querySelector('.home')) {
     app._h = null;
-    put(app, `<div class="home"><div class="scene" aria-hidden="true"><svg class="orbit" viewBox="-500 -260 1000 520"><g transform="rotate(-8)"><ellipse rx="440" ry="205"/><g class="planet"><circle r="26"/><circle r="11"/></g></g></svg>${pile(9, 74, 5)}${pile(24, 82, 3, 1)}${pile(78, 76, 6, 1)}<div class="fan">${[49, 45, 41, 37, -1].map((c, i) => (c < 0 ? back : card(c, '')).replace('class="', `style="transform:rotate(${(i - 2) * 15}deg)" class="`)).join('')}</div></div>
+    put(app, `<div class="home"><picture class="scene"><source media="(min-width:761px)" srcset="bilder/bar-hoch.webp"><img src="bilder/bar.webp" alt="" width="1500" height="1000"></picture>
     <div class="start"><div class="brand">${logo}<div><h1>Pokerrunde</h1><p>Skaper <span>Studios</span></p></div></div>
       <form class="joinbox" data-form="join"><h3>Am Handy mitspielen</h3>
         <div class="row"><input id="jname" maxlength="12" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off" value="${esc(name)}"><input id="jcode" class="code" maxlength="4" placeholder="Code" aria-label="Tisch-Code" autocomplete="off" autocapitalize="characters" value="${esc(codeFromHash())}"></div>

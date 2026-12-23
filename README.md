@@ -11,7 +11,7 @@ Die erste Version ohne die neuen Spiele liegt unter `v1/` bereit (Stand von Comm
 
 ## Ohne Claude-Konto spielen
 
-Den Ordner (ohne `test/`) auf einen beliebigen Webspace mit **https** legen, z. B. GitHub Pages, Netlify oder Cloudflare Pages. Alle Geräte öffnen dieselbe Adresse, das iPad zeigt den QR-Code.
+Den Ordner (ohne `test/` und `tools/`) auf einen beliebigen Webspace mit **https** legen, z. B. GitHub Pages, Netlify oder Cloudflare Pages. Alle Geräte öffnen dieselbe Adresse, das iPad zeigt den QR-Code.
 
 Die Geräte verbinden sich auf zwei Wegen gleichzeitig, der erste funktionierende trägt das Spiel:
 
@@ -28,6 +28,9 @@ Internet ist also nötig. Eigene Server stellt man vor den Skripten in `index.ht
 | `js/blackjack.js`, `js/liar.js` | Regeln und Bots der beiden Spiele |
 | `js/games.js` | Oberfläche der beiden Spiele |
 | `js/table3d.js`, `js/figures.js` | 3D-Raum, Figurenwahl und die neun Figuren (three.js, wird erst bei Bedarf geladen) |
+| `models/` | Fertige 3D-Daten: Figuren, Bar, vorberechnetes Licht, Oberflächen |
+| `bilder/` | Titelbild, Dielenboden, Leder und Filz |
+| `tools/` | Bauanleitungen für `models/` und `bilder/`, zum Spielen nicht nötig |
 | `js/aim.js` | Zielrichtung aus den Bewegungssensoren, Ton, Vibration |
 | `js/bots.js` | Bots, sehen nur eigene und offene Karten |
 | `js/host.js` | Spielleitung auf dem iPad |
@@ -52,3 +55,12 @@ Farben stehen oben in `style.css`, das Skaper-Studios-Zeichen als `#logo` in `in
 ## Fremde Bestandteile
 
 three.js (MIT, `vendor/three-LICENSE.txt`), Space Grotesk (OFL, `vendor/space-grotesk-OFL.txt`), PeerJS (MIT) und ein QR-Code-Generator in `vendor/`. Figuren und Raum sind eigene Entwürfe.
+
+## 3D-Daten neu bauen
+
+Nur nötig, wenn Figuren oder Bar geändert werden (Python mit `bpy`, `numpy`, `scipy`, `scikit-image`, `fast_simplification`, `pillow`):
+
+- `python tools/figuren/bauen.py` modelliert Figuren, Hände und Requisiten → `models/figuren.bin`
+- `BILD=<Ordner> python tools/raum/raum.py 2048 64` baut die Bar in Blender und berechnet das Licht → `models/raum.bin` und `<Ordner>/licht.npy`, danach `python tools/raum/licht.py <Ordner>/licht.npy` → `models/licht.webp`. Beide gehören immer zusammen.
+- `python tools/raum/stoffe.py` und `python tools/raum/bilder.py` erzeugen Oberflächen, Boden, Leder und Filz
+- `node tools/raum/titelbild.js 1500 1000` und `… 1100 1500` rendern das Titelbild (braucht `playwright`)
