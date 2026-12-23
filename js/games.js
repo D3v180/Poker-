@@ -62,10 +62,15 @@ window.GameUI = u => {
   function show3(P, me) {
     const el = $('#v3'); if (!el) return; if (!d3()) { if (view) { view.free(); view = null; } return; }
     if (!view || view.el !== el) { if (view) view.free();
-      view = Table3D.View(el, me ? { me: () => u.me() ? u.me().i : null, tag: (s, i, P) => tag3(s, i, P, 1), avoid: () => document.querySelectorAll('#gi>.i3,#gi>.say'), targets: P => P.s.filter(s => s.p && s.i !== me).map(s => s.i), steer: () => motion() ? Aim.dir : null, tilt: () => Aim.tilt, onTarget(id) { u.ui.target = id; if (id) Sound.buzz(15); announce(id); u.render(); } }
-        : { tag: tag3, avoid: () => document.querySelectorAll('#lm .i3,#say'), targets: () => [], onTap: id => u.seat(id) }); window.VIEW3 = view; }
-    view.sync(P);
+      view = Table3D.View(el, me ? { me: () => u.me() ? u.me().i : null, tag: (s, i, P) => tag3(s, i, P, 1), avoid: () => document.querySelectorAll('#gi>.i3,#gi>.say'), seen: () => $('.phone .hand').clientHeight, snd, targets: P => P.s.filter(s => s.p && s.i !== me).map(s => s.i), steer: () => motion() ? Aim.dir : null, tilt: () => Aim.tilt, onTarget(id) { u.ui.target = id; if (id) Sound.buzz(15); announce(id); u.render(); } }
+        : { snd, tag: tag3, avoid: () => document.querySelectorAll('#lm .i3,#say'), targets: () => [], onTap: id => u.seat(id) }); window.VIEW3 = view; }
+    if (me) fit3(el); view.sync(P);
   }
+  /* Die 3D-Fläche reicht am Handy immer bis zum unteren Rand. Kommen oder gehen Knöpfe, ändert sich nur der Bildausschnitt, nicht ihre Größe. */
+  function fit3(el) { const p = $('.phone'), h = $('.phone .hand'), f = $('#pf'); if (!p || !h || !f) return; const H = h.getBoundingClientRect(), F = f.getBoundingClientRect(), below = F.left < H.right - 9 && F.top >= H.bottom - 2, z = Math.round(below ? p.getBoundingClientRect().bottom - H.top : H.height) + 'px'; if (el.style.height !== z) el.style.height = z; }
+  addEventListener('resize', () => { const el = $('.phone #v3'); if (el) fit3(el); });
+  /* Töne, die genau zum Bild passen. Bei gemeinsamem Spiel nur am iPad und bei den Beteiligten. */
+  const snd = k => { const S = u.C && u.C.S, b = S && S.bang, m = u.me && u.me(); if (S && !u.solo && b && m && m.i !== b.s && m.i !== b.t) return; Sound[k](); if (m && b && b.t === m.i) { if (k === 'hit') Sound.buzz([260, 50, 120]); else if (k === 'whiz') Sound.buzz([30, 170, 40, 140, 50, 100, 60, 70, 70]); else if (k === 'thud') Sound.buzz(180); } };
   const tag3 = (s, i, P, small) => { const v = liar.seat(s, i, P); return { cls: `${v.turn ? 'turn' : ''} ${v.dim ? 'fold' : ''} ${/target/.test(v.cls) ? 'target' : ''} ${v.win ? 'win' : ''}`, html: P.ph === 'reveal' && P.rv.call === s.i ? '<b class="shout">Liar!</b>' : `<b>${s.x ? '<i class="gone-dot"></i>' : ''}${esc(s.n)}</b>${small ? '' : v.st}${v.la ? `<small>${v.la}</small>` : ''}` }; };
   /* Zielwechsel gebremst melden, damit das Netz nicht mit jedem Grad Bewegung arbeitet. */
   let wantId, sentId, sendId = 0; function announce(id) { wantId = id; if (!sendId) flushAim(); }
@@ -127,7 +132,7 @@ window.GameUI = u => {
       return `<div class="row"><span class="soft grow">${P.v2 === 'dice' ? (P.wi ? 'Einsen zählen als jede Zahl.' : 'Einsen zählen nur als Eins.') : 'Joker zählen immer als wahr.'}</span>${off ? `<button class="btn small" data-do="force">Für ${esc(s.n)} spielen</button>` : ''}</div>`;
     },
     mini: (s, i, P) => { const sp = spoil(P, s); return { turn: i === P.turn || P.ph === 'shoot' && P.sr === s.i, dim: !s.p && !sp, cls: P.ph === 'shoot' && P.aim === s.i ? 'target' : '', st: pips(s.g), la: s.p || sp ? s.dc ? s.dc.map(d => die(d, 'xs ' + (d === P.bid.f || P.wi && d === 1 ? 'hit' : ''), P.wi)).join('') : said(P, s) || (P.v2 === 'deck' ? cnt(s) + ' Karten' : '') : 'Raus' }; },
-    drawn(P, s) { show3(P, s.i); wish(P, s); },
+    drawn(P, s) { show3(P, s.i); wish(P, s); glide(P); },
     lobby(P, s) {
       wish(P, s); if (!d3()) return false; const app = $('#app'); if (!$('#pk3')) { app._h = null; app.innerHTML = `<div class="pickp"><h1>Wähle deine Figur</h1>${pickBox}<div id="pkm"></div></div>`; }
       pickMount(P, s); put($('#pkm'), `${u.btn('aimset', motion() ? 'Handy neu ausrichten' : 'Umschauen durch Bewegen einrichten')}${u.solo ? u.btn('next', 'Spiel starten', s.sk === Store.get('skin') ? 'go' : '') : `<p class="soft">${P.s.length} am Tisch. Der Host startet das Spiel.</p>`}${u.btn('home', 'Zurück', 'ghost small')}`); return true;
@@ -138,8 +143,8 @@ window.GameUI = u => {
       let body = '', foot = '';
       if (ui.ltk !== P.tk) { ui.ltk = P.tk; ui.sel = []; ui.target = null; const b = P.bid; ui.bn = b ? b.f === 6 ? b.n + 1 : b.n : 1; ui.bf = b ? b.f === 6 ? 1 : b.f + 1 : 2; if (b && ui.bn > (P.L ? P.L.max : 99)) { ui.bn = b.n; ui.bf = 6; } }
       const own = !C || !s.p ? '' : dice ? `<div class="dice own">${C.map(d => die(d, '', P.wi)).join('')}</div>`
-        : `<div class="lh">${C.map((c, k) => s.u >> k & 1 ? '' : `<button class="pickc ${ui.sel.includes(k) ? 'on' : ''}" data-do="pickc:${k}" aria-pressed="${ui.sel.includes(k)}" ${mine && P.L && P.L.play ? '' : 'disabled'}>${lcard(c, c === P.r || c === 3 ? 'hit' : '')}</button>`).join('')}</div>`;
-      const three = d3();
+        : `<div class="lh">${C.map((c, k) => s.u >> k & 1 || sent && ui.sel.includes(k) ? '' : `<button class="pickc ${ui.sel.includes(k) ? 'on' : ''}" data-do="pickc:${k}" aria-pressed="${ui.sel.includes(k)}" ${mine && P.L && P.L.play ? '' : 'disabled'}>${lcard(c, c === P.r || c === 3 ? 'hit' : '')}</button>`).join('')}</div>`;
+      const three = d3(); cardsAt = {}; for (const e of document.querySelectorAll('.lh .pickc')) { const q = e.getBoundingClientRect(); cardsAt[e.dataset.do] = [e, q.left, q.top]; }
       if (three && P.ph !== 'play') {
         body = info3(P, me); if (P.ph === 'done' && u.solo) foot = '<button class="btn go" data-do="next">Nochmal spielen</button>';
         if (gun && P.sh === 'duel') { const t = by(P, ui.target); body = `<div class="i3"><strong>${motion() ? 'Zeige mit dem Handy auf dein Ziel' : 'Wische zu deinem Ziel'}</strong><span class="soft">Kammer ${s.g + 1} von 6, Trefferchance 1 von ${6 - s.g}</span></div>${X}`; foot = `<div class="main3 aimrow">${motion() ? '' : '<button class="btn" data-do="aimstep:-1" aria-label="Ziel links">‹</button>'}<button class="btn go big" id="fire" data-do="fire" ${ui.target ? '' : 'disabled'}>${ui.target ? 'Auf ' + esc(t.n) + ' schießen' : 'Kein Ziel'}</button>${motion() ? '' : '<button class="btn" data-do="aimstep:1" aria-label="Ziel rechts">›</button>'}</div><button class="btn ghost small" data-do="aimset">${motion() ? 'Neu ausrichten oder wischen' : 'Durch Bewegen zielen'}</button>`; }
@@ -154,7 +159,7 @@ window.GameUI = u => {
         else if (P.aim === me && P.sr !== me) body = `<div class="danger">${X}<strong>${esc(by(P, P.sr).n)} zielt auf dich</strong><span>Kammer ${by(P, P.sr).g + 1} von 6</span></div>`;
         else body = `<div class="shoot">${drum(by(P, P.sr).g)}<strong>${esc(lsay(P))}</strong></div>`;
       } else {
-        body = `${three ? info3(P, me) : ask(P)}<div class="say">${!s.p ? 'Du bist raus und schaust zu' : mine ? 'Du bist dran' : esc(sent ? 'Zug wird gesendet' : lsay(P))}</div>${own}`;
+        body = `${three ? info3(P, me) : ask(P)}<div class="say">${!s.p ? 'Du bist raus und schaust zu' : mine ? 'Du bist dran' : sent ? '<span class="later">Zug wird gesendet</span>' : esc(lsay(P))}</div>${own}`;
         if (mine && P.L) {
           const lie = P.L.call ? `<button class="btn terra" data-do="g:call">Liar!</button>` : '';
           if (dice) foot = `${P.L.bid ? `<div class="bidrow"><button class="btn" data-do="bn:-1" aria-label="Weniger">−</button><b class="num">${ui.bn} ×</b><button class="btn" data-do="bn:1" aria-label="Mehr">+</button></div><div class="faces">${[1, 2, 3, 4, 5, 6].map(f => `<button data-do="bf:${f}" aria-pressed="${ui.bf === f}">${die(f, '', P.wi)}</button>`).join('')}</div>` : ''}<div class="main3">${lie}${P.L.bid ? `<button class="btn go" data-do="bid" ${L.higher(P.bid, ui.bn, ui.bf) && ui.bn <= P.L.max ? '' : 'disabled'}>Bieten<b>${ui.bn} × ${ui.bf}</b></button>` : ''}</div>`;
@@ -170,8 +175,14 @@ window.GameUI = u => {
     if (P.ph === 'play') return P.v2 === 'dice' ? P.bid ? box(`<span class="soft">${n(by(P, P.bid.s))} ${P.bid.s === me ? 'bietest' : 'bietet'}</span><strong class="bidt">${bidT(P.bid, P.wi)}</strong>`) : box('<strong>Noch kein Gebot</strong>') : box(`<span class="soft">Gefragt sind</span><strong>${L.PL[P.r]}</strong>`, P.lp ? `${n(by(P, P.lp.s))} ${P.lp.s === me ? 'hast' : 'hat'} ${P.lp.n} gelegt` : 'Noch nichts gelegt');
     if (P.ph === 'reveal') { const r = P.rv, b = by(P, r.by), a = by(P, r.call), h = r.by === me; return `<div class="i3 late ${r.ok ? 'ok' : 'lie'}"><span class="soft">${n(a)} ${r.call === me ? 'rufst' : 'ruft'} Liar!</span><strong>${n(b)} ${h ? 'hast' : 'hat'} ${r.ok ? 'die Wahrheit gesagt' : 'gelogen'}</strong><span>${P.v2 === 'dice' ? `Geboten ${bidT(P.bid, P.wi)}, es sind ${r.n}` : 'Gelegt: ' + r.c.map(c => L.RANK[c]).join(', ')}</span></div>`; }
     if (P.ph === 'shoot') { const s = by(P, P.sr), self = P.sh === 'classic'; return box(`<strong>${P.aim === me && s.i !== me ? esc(s.n) + ' zielt auf dich' : self ? n(s) + (s.i === me ? ' musst' : ' muss') + ' abdrücken' : P.aim ? n(s) + ' zielt auf ' + esc(by(P, P.aim).n) : n(s) + ' sucht ein Ziel'}</strong>`, `Kammer ${s.g + 1} von 6`); }
-    if (P.ph === 'bang') { const b = P.bang, t = by(P, b.t); return `<div class="i3 res3 ${b.hit ? 'lie' : 'ok'}"><strong>${b.hit ? n(t) + (t.i === me ? ' bist raus' : ' ist raus') : 'Klick. Leer.'}</strong></div>`; }
+    if (P.ph === 'bang') { const b = P.bang, t = by(P, b.t); return `<div class="i3 res3 ${b.hit ? 'lie' : 'ok'} ${b.hit && b.s !== b.t ? 'fly' : ''}"><strong>${b.hit ? n(t) + (t.i === me ? ' bist raus' : ' ist raus') : 'Klick. Leer.'}</strong></div>`; }
     return box(`<strong>${P.ch === me ? 'Du gewinnst' : esc(by(P, P.ch).n || 'Niemand') + (P.ch ? ' gewinnt' : '')}</strong>`);
+  }
+  /* Handkarten gleiten an ihren neuen Platz, statt zu springen. Eine neue Hand wird von unten ausgeteilt. */
+  let cardsAt = {}, dealt = '';
+  function glide(P) {
+    const l = [...document.querySelectorAll('.lh .pickc')], fresh = dealt !== P.id + P.h; if (!l.length) return; dealt = P.id + P.h; if (!l[0].animate || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    l.forEach((e, j) => { const o = cardsAt[e.dataset.do], ease = 'cubic-bezier(.2,.8,.2,1)'; if (fresh) return e.animate({ translate: ['0 180%', '0 0'], rotate: ['14deg', '0deg'] }, { duration: 340, delay: j * 45, easing: ease, fill: 'backwards' }); if (!o || o[0] === e) return; const q = e.getBoundingClientRect(), x = o[1] - q.left, y = o[2] - q.top; if (Math.abs(x) + Math.abs(y) > 2) e.animate({ translate: [`${x}px ${y}px`, '0px 0px'] }, { duration: 240, easing: ease }); });
   }
   const top = P => `<div class="kv">Runde<b>${P.h}</b></div>`;
 
@@ -206,14 +217,14 @@ window.GameUI = u => {
   let heard = '';
   function shotSound(P, host, me) {
     const key = P.id + P.tk; if (P.ph !== 'bang' || heard === key) return; heard = key; const b = P.bang;
-    if (!host && !u.solo && b.s !== me && b.t !== me) return; Sound.spin(); setTimeout(() => { if (b.hit) { Sound.bang(); if (b.t === me) Sound.buzz([200, 60, 400]); } else { Sound.click(); if (b.t === me) Sound.buzz(40); } }, 1000 / (window.POKER_SPEED || 1));
+    if (!host && !u.solo && b.s !== me && b.t !== me) return; Sound.spin(); setTimeout(() => { if (b.hit) { Sound.bang(); if (b.t === me && !(view && d3())) Sound.buzz([200, 60, 400]); } else { Sound.click(); if (b.t === me) Sound.buzz(40); } }, 1000 / (window.POKER_SPEED || 1));
   }
 
   const setup = () => u.open('Umschauen und zielen', `<div class="list">${Aim.h === null ? `<p>Du schaust dich um und zielst, indem du das Handy bewegst. Eine Kamera wird nicht benutzt. Setzt euch dafür so um das iPad, wie die Plätze auf dem Bildschirm liegen.</p>${u.btn('aimon', 'Bewegung einschalten', 'go')}` : `<p>Halte das Handy so, dass seine Oberkante auf die <b>Mitte des iPads</b> zeigt. Tippe dann auf Ausrichten.</p>${u.btn('aimzero', 'Ausrichten', 'go')}`}${u.btn('aimswipe', 'Lieber wischen')}</div>`);
   const DO = {
     force() { u.H.force(); }, g(t) { u.act({ t }); },
     chip(n) { const s = u.me(); u.ui.bet = +n ? Math.min(s.s, u.ui.bet + +n) : u.C.S.min; u.render(); }, bet() { u.C.send({ a: 'bet', h: u.C.S.h, n: u.ui.bet }); u.render(); },
-    pickc(k) { const a = u.ui.sel; k = +k; u.ui.sel = a.includes(k) ? a.filter(x => x !== k) : a.length < 3 ? a.concat(k) : a; u.render(); }, lay() { if (u.ui.sel.length) u.act({ t: 'play', c: u.ui.sel }); },
+    pickc(k) { const a = u.ui.sel; k = +k; u.ui.sel = a.includes(k) ? a.filter(x => x !== k) : a.length < 3 ? a.concat(k) : a; u.render(); }, lay() { if (!u.ui.sel.length) return; if (view && d3()) view.lay(u.ui.sel.map(k => ({ r: $(`[data-do="pickc:${k}"] .card`).getBoundingClientRect(), v: u.C.cards[k] }))); u.act({ t: 'play', c: u.ui.sel }); },
     bn(d) { u.ui.bn = Math.max(1, Math.min(u.C.S.L.max, u.ui.bn + +d)); u.render(); }, bf(f) { u.ui.bf = +f; u.render(); }, bid() { u.act({ t: 'bid', n: u.ui.bn, f: u.ui.bf }); },
     aimto(id) { const st = $('#strip'), b = st && [...st.children].find(x => x.dataset.id === id); if (b && !motion()) st.scrollTo({ left: b.offsetLeft + b.offsetWidth / 2 - st.clientWidth / 2, behavior: 'smooth' }); },
     fire() { const P = u.C.S; if (P.sh === 'duel' && !u.ui.target) return; u.act({ t: 'fire', n: P.sh === 'duel' ? u.ui.target : P.sr }); },

@@ -155,7 +155,7 @@
       if (s.kind === 'bot') return { ms: 1500 + Math.random() * 1800, fn: () => botMove(G, i, s.level) };
       if (G.cfg.timer) return { ms: G.cfg.timer * 1000 + 1500, fn: () => botMove(G, i, 0) };
     } else if (G.ph === 'reveal') return { ms: G.cfg.play === 'dice' ? 5500 : 4200, fn: () => step(G) };
-    else if (G.ph === 'bang') return { ms: 4600, fn: () => step(G) };
+    else if (G.ph === 'bang') return { ms: G.bang.hit ? 6400 : 4000, fn: () => step(G) };
     else if (G.ph === 'shoot') {
       const i = idx(G, G.shooter), s = G.seats[i];
       if (s.kind === 'bot') return G.aim ? { ms: 2200, key: 'fire', fn: () => fire(G, i, G.aim) } : { ms: 900, fn: () => aim(G, i, botTarget(G, s.level)) };
