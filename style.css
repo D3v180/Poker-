@@ -159,6 +159,7 @@ summary .no{font:700 20px var(--d);width:2.4em;flex:none}summary .grow{flex:1}su
 claude-share{--claude-color:var(--ink);--claude-background:var(--felt2)}
 
 @media(min-width:761px) and (max-height:960px){.start{gap:14px;padding-block:18px;max-width:720px}.modes{grid-template-columns:1fr 1fr}.modes>:not(.mode){grid-column:1/-1}.mode{gap:10px;padding:12px;grid-template-columns:58px minmax(0,1fr)}}
+@media(min-width:761px) and (orientation:portrait){.home{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:start}.scene{height:38vh}.scene::after{background:linear-gradient(transparent 74%,var(--bg))}.start{width:100%;max-width:720px;margin:auto}.modes{grid-template-columns:1fr 1fr}.modes>:not(.mode){grid-column:1/-1}}
 @media(max-width:760px){
   .home{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:start}.scene{min-height:0;height:clamp(200px,32vh,340px)}.scene::after{background:linear-gradient(transparent 74%,var(--bg))}.start{gap:18px;padding-top:22px}
   .lobby{grid-template-columns:minmax(0,1fr)}.pair{padding:16px}.qr{max-width:200px}

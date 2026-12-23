@@ -34,7 +34,7 @@ function home() {
   const last = Store.get('sessions', []).find(s => !s.ended && !s.solo && Store.get('g.' + s.id)), name = Store.get('name', '');
   if (!app.querySelector('.home')) {
     app._h = null;
-    put(app, `<div class="home"><picture class="scene"><source media="(min-width:761px)" srcset="bilder/bar-hoch.webp"><img src="bilder/bar.webp" alt="" width="1500" height="1000"></picture>
+    put(app, `<div class="home"><picture class="scene"><source media="(min-width:761px) and (orientation:landscape)" srcset="bilder/bar-hoch.webp"><img src="bilder/bar.webp" alt="" width="1500" height="1000"></picture>
     <div class="start"><div class="brand">${logo}<div><h1>Pokerrunde</h1><p>Skaper <span>Studios</span></p></div></div>
       <form class="joinbox" data-form="join"><h3>Am Handy mitspielen</h3>
         <div class="row"><input id="jname" maxlength="12" placeholder="Dein Name" aria-label="Dein Name" autocomplete="off" value="${esc(name)}"><input id="jcode" class="code" maxlength="4" placeholder="Code" aria-label="Tisch-Code" autocomplete="off" autocapitalize="characters" value="${esc(codeFromHash())}"></div>
